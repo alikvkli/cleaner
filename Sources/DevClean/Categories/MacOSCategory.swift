@@ -64,6 +64,20 @@ struct MacOSCategory: CleanCategory {
                 description: "macOS çöp kutusundaki dosyalar",
                 riskLevel: .low,
                 categoryType: .macos
+            ),
+            CleanTarget(
+                path: home.appendingPathComponent("Library/Caches"),
+                name: "Uygulama Önbellekleri (Caches)",
+                description: "Sistem ve uygulamaların geçici önbellek dosyaları (ilk açılışı yavaşlatabilir)",
+                riskLevel: .medium,
+                categoryType: .macos
+            ),
+            CleanTarget(
+                path: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices"),
+                name: "Xcode Simülatör Cihazları",
+                description: "Simülatörlerin sanal cihaz verileri ve kurulu test uygulamaları — sıfırlanacaktır!",
+                riskLevel: .high,
+                categoryType: .macos
             )
         ]
     }

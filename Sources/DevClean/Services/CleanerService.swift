@@ -109,7 +109,8 @@ actor CleanerService {
             ".gradle", "vendor", "__pycache__", ".venv", "venv",
             ".tox", ".mypy_cache", ".pytest_cache", ".gem", ".bundle",
             "deriveddata", "archives", "ios devicesupport", "cocoapods",
-            "homebrew", "avd", "logs", ".trash", ".npm", ".cache", "caches"
+            "homebrew", "avd", "logs", ".trash", ".npm", ".cache", "caches",
+            "coresimulator"
         ]
         
         var isAllowed = false
