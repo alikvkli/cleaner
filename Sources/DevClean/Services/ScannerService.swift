@@ -12,22 +12,29 @@ actor ScannerService {
         "node_modules",  // Zaten bulduğumuzda alt node_modules'a bakmayız
         ".Trash",
         "Library",       // Home'dan Library taramıyoruz (sabit hedefler var)
-        "Applications"
+        "Applications",
+        "Pictures",      // Albüm ve fotoğrafların taranmaması için ek güvenlik
+        "Photos"
     ]
+
+    struct PatternMatchRule {
+        let categoryType: CategoryType
+        let directoryName: String
+        let markerFile: String?
+    }
 
     /// Tüm kategorileri tara
     func scanAll(categories: [CleanCategory], progress: @escaping (ScanProgress) -> Void) async -> [ScanResult] {
         progress(.started)
-        var results: [ScanResult] = []
+        var resultsMap: [CategoryType: ScanResult] = [:]
 
+        // 1. Sabit yolları tara
         for category in categories {
             progress(.scanningCategory(category.type))
 
             var targets: [CleanTarget] = []
-            var scannedTargets: [ScannedTarget] = []
             var totalSize: Int64 = 0
 
-            // 1. Sabit yolları tara
             for var target in category.fixedTargets {
                 // Docker hedefleri özel işlenir
                 if category.type == .docker {
@@ -49,56 +56,72 @@ actor ScannerService {
                 }
             }
 
-            // 2. Proje bazlı tarama
-            if !category.scanPatterns.isEmpty {
-                let home = fileManager.homeDirectoryForCurrentUser
-                for pattern in category.scanPatterns {
-                    let found = await scanForPattern(pattern, in: home, categoryType: category.type)
-                    for item in found {
-                        totalSize += item.size
-                        scannedTargets.append(item)
-                        progress(.foundScannedTarget(item, category.type))
-                    }
-                }
-            }
-
-            let result = ScanResult(
+            resultsMap[category.type] = ScanResult(
                 categoryType: category.type,
                 targets: targets,
-                scannedTargets: scannedTargets,
+                scannedTargets: [],
                 totalSize: totalSize,
                 scanDate: Date()
             )
-            results.append(result)
-            progress(.categoryDone(category.type, totalSize))
         }
 
-        progress(.completed(results))
-        return results
+        // 2. Proje bazlı tek geçişli recursive tarama
+        var rules: [PatternMatchRule] = []
+        for category in categories {
+            for pattern in category.scanPatterns {
+                rules.append(PatternMatchRule(
+                    categoryType: category.type,
+                    directoryName: pattern.directoryName,
+                    markerFile: pattern.markerFile
+                ))
+            }
+        }
+
+        if !rules.isEmpty {
+            progress(.scanningCategory(.node)) // Genel tarama durumu
+            let home = fileManager.homeDirectoryForCurrentUser
+            var scannedMap: [CategoryType: [ScannedTarget]] = [:]
+
+            await scanDirectoryRecursively(
+                home,
+                depth: 0,
+                rules: rules,
+                scannedMap: &scannedMap,
+                progress: progress
+            )
+
+            // Taranan hedefleri ana sonuç haritasıyla birleştir
+            for (categoryType, scannedTargets) in scannedMap {
+                if var result = resultsMap[categoryType] {
+                    result.scannedTargets = scannedTargets
+                    let scannedSize = scannedTargets.reduce(0) { $0 + $1.size }
+                    result.totalSize += scannedSize
+                    resultsMap[categoryType] = result
+                }
+            }
+        }
+
+        // Kategorileri sıralı şekilde listeye çevir ve bitir
+        var finalResults: [ScanResult] = []
+        for category in categories {
+            if let result = resultsMap[category.type] {
+                finalResults.append(result)
+                progress(.categoryDone(category.type, result.totalSize))
+            }
+        }
+
+        progress(.completed(finalResults))
+        return finalResults
     }
 
-    // MARK: - Proje Tarama
+    // MARK: - Tek Geçişli Recursive Tarama
 
-    private func scanForPattern(_ pattern: ScanPattern, in rootURL: URL, categoryType: CategoryType) async -> [ScannedTarget] {
-        var found: [ScannedTarget] = []
-
-        await scanDirectory(
-            rootURL,
-            depth: 0,
-            pattern: pattern,
-            categoryType: categoryType,
-            found: &found
-        )
-
-        return found
-    }
-
-    private func scanDirectory(
+    private func scanDirectoryRecursively(
         _ url: URL,
         depth: Int,
-        pattern: ScanPattern,
-        categoryType: CategoryType,
-        found: inout [ScannedTarget]
+        rules: [PatternMatchRule],
+        scannedMap: inout [CategoryType: [ScannedTarget]],
+        progress: (ScanProgress) -> Void
     ) async {
         guard depth < maxDepth else { return }
 
@@ -119,35 +142,58 @@ actor ScannerService {
 
             let name = item.lastPathComponent
 
-            // Atlanacak dizinleri kontrol et
-            if skipDirectories.contains(name) && name != pattern.directoryName {
-                continue
+            // Eşleşen bir kural var mı kontrol et
+            var matchedRule: PatternMatchRule? = nil
+            for rule in rules {
+                if name == rule.directoryName {
+                    if let marker = rule.markerFile {
+                        let markerPath = item.deletingLastPathComponent().appendingPathComponent(marker)
+                        if fileManager.fileExists(atPath: markerPath.path) {
+                            matchedRule = rule
+                            break
+                        }
+                    } else {
+                        matchedRule = rule
+                        break
+                    }
+                }
             }
 
-            // Pattern eşleşmesi
-            if name == pattern.directoryName {
-                // Marker dosya kontrolü
-                if let marker = pattern.markerFile {
-                    let markerPath = item.deletingLastPathComponent().appendingPathComponent(marker)
-                    guard fileManager.fileExists(atPath: markerPath.path) else { continue }
-                }
-
+            // Eşleşme bulunduysa boyutu hesapla ve listeye ekle
+            if let rule = matchedRule {
                 let size = await FileSizeService.directorySize(at: item)
                 if size > 0 {
                     let parentName = item.deletingLastPathComponent().lastPathComponent
-                    found.append(ScannedTarget(
+                    let scanned = ScannedTarget(
                         path: item,
                         size: size,
                         parentProject: parentName,
-                        patternName: pattern.directoryName
-                    ))
+                        patternName: rule.directoryName
+                    )
+
+                    var list = scannedMap[rule.categoryType] ?? []
+                    list.append(scanned)
+                    scannedMap[rule.categoryType] = list
+
+                    progress(.foundScannedTarget(scanned, rule.categoryType))
                 }
-                // Bu dizinin altına inmemize gerek yok
+                // Bulunan hedef klasörün altına inmiyoruz (hız optimizasyonu)
+                continue
+            }
+
+            // Atlanacak dizinleri kontrol et
+            if skipDirectories.contains(name) {
                 continue
             }
 
             // Alt dizinlere devam et
-            await scanDirectory(item, depth: depth + 1, pattern: pattern, categoryType: categoryType, found: &found)
+            await scanDirectoryRecursively(
+                item,
+                depth: depth + 1,
+                rules: rules,
+                scannedMap: &scannedMap,
+                progress: progress
+            )
         }
     }
 

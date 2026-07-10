@@ -30,10 +30,9 @@ struct DashboardView: View {
                 // Boş Durum
                 if viewModel.appState == .idle {
                     emptyState
+                } else if viewModel.appState == .scanned && !viewModel.hasResults {
+                    nothingFoundState
                 }
-
-                // Alt Butonlar
-                actionButtons
             }
             .padding(24)
         }
@@ -162,40 +161,25 @@ struct DashboardView: View {
         .padding(.vertical, 48)
     }
 
+    private var nothingFoundState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 64))
+                .foregroundStyle(.green)
+                .symbolEffect(.bounce, value: viewModel.appState)
+
+            Text("Sisteminiz Temiz!")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Text("Herhangi bir geliştirici artığı bulunamadı. Harika!")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 48)
+    }
+
     // MARK: - Butonlar
 
-    private var actionButtons: some View {
-        HStack(spacing: 16) {
-            // Tara Butonu
-            Button(action: {
-                withAnimation(.spring(duration: 0.4)) {
-                    viewModel.startScan()
-                }
-            }) {
-                Label(Strings.scanButton, systemImage: "magnifyingglass")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.blue)
-            .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning)
-
-            // Temizle Butonu
-            if viewModel.hasResults {
-                Button(action: {
-                    viewModel.showCleanConfirm = true
-                }) {
-                    Label(Strings.cleanButton, systemImage: "trash.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(ColorPalette.successGreen)
-                .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning)
-            }
-        }
-        .padding(.top, 8)
-    }
 }

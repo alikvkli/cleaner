@@ -35,7 +35,7 @@ struct CleanConfirmSheet: View {
             // Breakdown Listesi
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(viewModel.categoriesWithContent) { result in
+                    ForEach(categoriesToDisplay) { result in
                         let selectedSize = result.selectedSize
                         if selectedSize > 0 {
                             HStack {
@@ -65,7 +65,7 @@ struct CleanConfirmSheet: View {
                 Text("Toplam silinecek")
                     .font(.headline)
                 Spacer()
-                Text(ByteFormatter.format(viewModel.totalSelectedSize))
+                Text(ByteFormatter.format(totalSelectedSize))
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundStyle(.orange)
             }
@@ -139,12 +139,34 @@ struct CleanConfirmSheet: View {
 
     // MARK: - Computed
 
+    private var categoriesToDisplay: [ScanResult] {
+        if let categoryType = viewModel.categoryToClean {
+            return viewModel.categoriesWithContent.filter { $0.categoryType == categoryType }
+        } else {
+            return viewModel.categoriesWithContent
+        }
+    }
+
+    private var totalSelectedSize: Int64 {
+        if let categoryType = viewModel.categoryToClean {
+            return viewModel.result(for: categoryType)?.selectedSize ?? 0
+        } else {
+            return viewModel.totalSelectedSize
+        }
+    }
+
     private var hasHighRiskTargets: Bool {
         !highRiskTargets.isEmpty
     }
 
     private var highRiskTargets: [CleanTarget] {
-        viewModel.scanResults
+        let results: [ScanResult]
+        if let categoryType = viewModel.categoryToClean {
+            results = viewModel.scanResults.filter { $0.categoryType == categoryType }
+        } else {
+            results = viewModel.scanResults
+        }
+        return results
             .flatMap(\.targets)
             .filter { $0.isSelected && $0.riskLevel == .high && $0.exists && $0.size > 0 }
     }

@@ -22,10 +22,11 @@ struct CleanTarget: Identifiable, Hashable {
 
 // MARK: - Proje Tarama ile Bulunan Hedef
 
-struct ScannedTarget: Identifiable {
+struct ScannedTarget: Identifiable, Hashable {
     let id = UUID()
     let path: URL
     let size: Int64
     let parentProject: String     // Üst proje adı
     let patternName: String       // Hangi pattern ile bulundu
+    var isSelected: Bool = true   // Kullanıcı tarafından seçili mi
 }

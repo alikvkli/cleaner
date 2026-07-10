@@ -26,6 +26,8 @@ struct MainView: View {
                         DashboardView(viewModel: viewModel)
                     case .category(let type):
                         CategoryDetailView(viewModel: viewModel, categoryType: type)
+                    case .history:
+                        HistoryView(viewModel: viewModel)
                     }
                 }
             }
@@ -47,4 +49,5 @@ struct MainView: View {
 enum SidebarItem: Hashable {
     case overview
     case category(CategoryType)
+    case history
 }

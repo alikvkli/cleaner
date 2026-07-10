@@ -23,9 +23,6 @@ struct CategoryDetailView: View {
                         if !result.scannedTargets.isEmpty {
                             scannedTargetsSection(result: result)
                         }
-
-                        // Temizle butonu
-                        cleanButton(result: result)
                     } else {
                         emptyState
                     }
@@ -63,13 +60,17 @@ struct CategoryDetailView: View {
             Spacer()
 
             if let result = viewModel.result(for: categoryType), result.hasContent {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(result.formattedSize)
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundStyle(.primary)
-                    Text("toplam")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 8) {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(result.formattedSize)
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundStyle(.primary)
+                        Text("toplam")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    cleanButton(result: result)
                 }
             }
         }
@@ -89,24 +90,21 @@ struct CategoryDetailView: View {
     private func fixedTargetsSection(result: ScanResult) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Sabit Hedefler")
+                Text("Genel Önbellek Dosyaları")
                     .font(.headline)
                     .foregroundStyle(.primary)
 
                 Spacer()
 
-                Button("Tümünü Seç") {
-                    viewModel.selectAll(in: categoryType)
+                let allFixedSelected = result.targets.filter { $0.exists && $0.size > 0 }.allSatisfy { $0.isSelected }
+                let allScannedSelected = result.scannedTargets.allSatisfy { $0.isSelected }
+                let allSelected = allFixedSelected && (result.scannedTargets.isEmpty || allScannedSelected)
+
+                Button(allSelected ? "Seçimi Kaldır" : "Tümünü Seç") {
+                    viewModel.toggleAll(in: categoryType)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.blue)
-                .font(.caption)
-
-                Button("Hiçbirini Seçme") {
-                    viewModel.deselectAll(in: categoryType)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
                 .font(.caption)
             }
 
@@ -180,7 +178,7 @@ struct CategoryDetailView: View {
 
     private func scannedTargetsSection(result: ScanResult) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Proje Taramasında Bulunanlar")
+            Text("Proje Dizinlerindeki Artıklar")
                 .font(.headline)
                 .foregroundStyle(.primary)
 
@@ -192,6 +190,16 @@ struct CategoryDetailView: View {
 
     private func scannedRow(scanned: ScannedTarget) -> some View {
         HStack(spacing: 12) {
+            // Checkbox
+            Button(action: {
+                viewModel.toggleScannedTarget(scanned.id, in: categoryType)
+            }) {
+                Image(systemName: scanned.isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(scanned.isSelected ? ColorPalette.color(for: categoryType) : .secondary)
+            }
+            .buttonStyle(.plain)
+
             Image(systemName: "folder.fill")
                 .foregroundStyle(ColorPalette.color(for: categoryType).opacity(0.7))
 
@@ -228,16 +236,16 @@ struct CategoryDetailView: View {
 
     private func cleanButton(result: ScanResult) -> some View {
         Button(action: {
+            viewModel.categoryToClean = categoryType
             viewModel.showCleanConfirm = true
         }) {
-            Label("Bu Kategoriyi Temizle", systemImage: "trash.fill")
+            let catSelectedSize = result.selectedSize
+            Label("Temizle (\(ByteFormatter.format(catSelectedSize)))", systemImage: "trash.fill")
                 .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
         }
         .buttonStyle(.borderedProminent)
         .tint(ColorPalette.color(for: categoryType))
-        .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning)
+        .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning || result.selectedSize == 0)
     }
 
     // MARK: - Boş Durumlar

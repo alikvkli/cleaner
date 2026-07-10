@@ -34,7 +34,7 @@ enum RiskLevel: String, Codable, CaseIterable {
 
 // MARK: - Kategori Tipi
 
-enum CategoryType: String, CaseIterable, Identifiable {
+enum CategoryType: String, CaseIterable, Identifiable, Codable {
     case node = "node"
     case flutter = "flutter"
     case gradle = "gradle"

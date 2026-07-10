@@ -12,7 +12,7 @@ actor CleanerService {
 
         // Toplam silinecek öğe sayısını hesapla
         let allTargets = results.flatMap { $0.targets.filter { $0.isSelected && $0.exists && $0.size > 0 } }
-        let allScanned = results.flatMap { $0.scannedTargets }
+        let allScanned = results.flatMap { $0.scannedTargets.filter { $0.isSelected } }
         let totalItems = allTargets.count + allScanned.count
 
         progress(.started(totalItems: totalItems))
@@ -50,7 +50,7 @@ actor CleanerService {
             }
 
             // 2. Tarama ile bulunan hedefleri temizle
-            for scanned in result.scannedTargets {
+            for scanned in result.scannedTargets where scanned.isSelected {
                 current += 1
                 let path = scanned.path.path
                 progress(.cleaning(path: path, current: current, total: totalItems))

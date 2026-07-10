@@ -12,6 +12,21 @@ final class DashboardViewModel {
     var selectedCategory: CategoryType? = nil
     var showCleanConfirm = false
     var showCleaningProgress = false
+    var categoryToClean: CategoryType? = nil
+    var historyRecords: [CleanHistoryItem] = []
+
+    init() {
+        loadHistory()
+    }
+
+    func loadHistory() {
+        historyRecords = HistoryService.loadHistory()
+    }
+
+    func clearHistory() {
+        HistoryService.clearAll()
+        historyRecords = []
+    }
 
     // Tarama ilerleme
     var scanProgressMessage = ""
@@ -60,11 +75,18 @@ final class DashboardViewModel {
         scanProgressMessage = ""
 
         Task {
+            let startTime = Date()
             let categories = CategoryRegistry.allCategories
             let results = await scanner.scanAll(categories: categories) { [weak self] progress in
                 Task { @MainActor in
                     self?.handleScanProgress(progress)
                 }
+            }
+
+            // Yapay gecikme (min 0.8 saniye)
+            let elapsedTime = Date().timeIntervalSince(startTime)
+            if elapsedTime < 0.8 {
+                try? await Task.sleep(for: .milliseconds(Int((0.8 - elapsedTime) * 1000)))
             }
 
             self.scanResults = results
@@ -111,14 +133,40 @@ final class DashboardViewModel {
         cleanProgressCurrent = 0
         cleanedSize = 0
 
+        // Hangi hedeflerin temizleneceğini filtrele
+        let targetsToClean: [ScanResult]
+        if let categoryToClean {
+            targetsToClean = scanResults.filter { $0.categoryType == categoryToClean }
+        } else {
+            targetsToClean = scanResults
+        }
+
         Task {
-            let freed = await cleaner.clean(results: scanResults) { [weak self] progress in
+            let freed = await cleaner.clean(results: targetsToClean) { [weak self] progress in
                 Task { @MainActor in
                     self?.handleCleanProgress(progress)
                 }
             }
 
             self.appState = .cleaned(freed)
+
+            // Temizlik kaydını geçmişe ekle
+            if freed > 0 {
+                let cleanedCategories = targetsToClean.filter { $0.selectedSize > 0 }.map(\.categoryType)
+                
+                var details: [String] = []
+                for result in targetsToClean {
+                    for target in result.targets where target.isSelected && target.exists && target.size > 0 {
+                        details.append("\(target.name) (\(ByteFormatter.format(target.size))): \(target.path.path)")
+                    }
+                    for scanned in result.scannedTargets where scanned.isSelected {
+                        details.append("\(scanned.parentProject)/\(scanned.patternName) (\(ByteFormatter.format(scanned.size))): \(scanned.path.path)")
+                    }
+                }
+                
+                HistoryService.addRecord(freedSize: freed, categoryTypes: cleanedCategories, details: details)
+                self.loadHistory()
+            }
 
             // 2 saniye sonra progressi kapat ve yeniden tara
             try? await Task.sleep(for: .seconds(2))
@@ -161,19 +209,33 @@ final class DashboardViewModel {
         scanResults[resultIndex].targets[targetIndex].isSelected.toggle()
     }
 
-    func selectAll(in categoryType: CategoryType) {
-        guard let index = scanResults.firstIndex(where: { $0.categoryType == categoryType }) else { return }
-        for i in scanResults[index].targets.indices {
-            if scanResults[index].targets[i].riskLevel != .high {
-                scanResults[index].targets[i].isSelected = true
-            }
+    func toggleScannedTarget(_ targetId: UUID, in categoryType: CategoryType) {
+        guard let resultIndex = scanResults.firstIndex(where: { $0.categoryType == categoryType }),
+              let targetIndex = scanResults[resultIndex].scannedTargets.firstIndex(where: { $0.id == targetId }) else {
+            return
         }
+        scanResults[resultIndex].scannedTargets[targetIndex].isSelected.toggle()
     }
 
-    func deselectAll(in categoryType: CategoryType) {
+    func toggleAll(in categoryType: CategoryType) {
         guard let index = scanResults.firstIndex(where: { $0.categoryType == categoryType }) else { return }
+        
+        let fixedTargets = scanResults[index].targets.filter { $0.exists && $0.size > 0 }
+        let scannedTargets = scanResults[index].scannedTargets
+        
+        let allFixedSelected = fixedTargets.allSatisfy { $0.isSelected }
+        let allScannedSelected = scannedTargets.allSatisfy { $0.isSelected }
+        
+        let allSelected = allFixedSelected && (scannedTargets.isEmpty || allScannedSelected)
+        
         for i in scanResults[index].targets.indices {
-            scanResults[index].targets[i].isSelected = false
+            if scanResults[index].targets[i].exists && scanResults[index].targets[i].size > 0 {
+                scanResults[index].targets[i].isSelected = !allSelected
+            }
+        }
+        
+        for i in scanResults[index].scannedTargets.indices {
+            scanResults[index].scannedTargets[i].isSelected = !allSelected
         }
     }
 }

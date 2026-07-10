@@ -29,7 +29,7 @@ struct ProgressOverlay: View {
                     Image(systemName: viewModel.appState == .cleaning ? "trash.fill" : "checkmark.circle.fill")
                         .font(.system(size: 36))
                         .foregroundStyle(.white)
-                        .symbolEffect(.bounce, options: .repeating.speed(0.5))
+                        .symbolEffect(.bounce, value: viewModel.cleanProgressCurrent)
                 }
 
                 // Başlık
