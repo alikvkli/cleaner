@@ -9,10 +9,16 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             List(selection: $selected) {
-                // Genel Bakış ve Geçmiş
+                // Genel Bakış ve Araçlar
                 Section {
                     Label(Strings.overview, systemImage: "chart.pie.fill")
                         .tag(SidebarItem.overview)
+
+                    Label("Büyük Dosya Yönetimi", systemImage: "doc.text.magnifyingglass")
+                        .tag(SidebarItem.largeFiles)
+
+                    Label("Uygulama Temizliği", systemImage: "app.badge")
+                        .tag(SidebarItem.uninstaller)
 
                     Label("Geçmiş", systemImage: "clock.arrow.circlepath")
                         .tag(SidebarItem.history)

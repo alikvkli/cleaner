@@ -14,15 +14,18 @@ struct DashboardView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                // Üst Bölüm: Özet + Donut Chart
+                // Üst Bölüm (Grafik ve Genel Bilgi)
                 headerSection
+
+                // Sistem Durumu Canlı Takip Paneli
+                systemStatusWidgets
 
                 // Tarama Durum Mesajı
                 if viewModel.appState == .scanning {
                     scanningIndicator
                 }
 
-                // Kategori Kartları Grid
+                // Kategoriler Grid
                 if viewModel.hasResults {
                     categoryGrid
                 }
@@ -35,6 +38,12 @@ struct DashboardView: View {
                 }
             }
             .padding(24)
+        }
+        .onAppear {
+            viewModel.startPerformanceMonitoring()
+        }
+        .onDisappear {
+            viewModel.stopPerformanceMonitoring()
         }
     }
 
@@ -182,6 +191,136 @@ struct DashboardView: View {
         .padding(.vertical, 48)
     }
 
-    // MARK: - Butonlar
+    // MARK: - Sistem Performans Widget'ı
 
+    private var systemStatusWidgets: some View {
+        HStack(spacing: 16) {
+            // CPU
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "cpu")
+                        .foregroundStyle(.blue)
+                        .frame(width: 20, height: 20)
+                        .background(Color.blue.opacity(0.1))
+                        .cornerRadius(5)
+                    
+                    Text("İşlemci (CPU)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    
+                    Spacer()
+                    
+                    Text("\(Int(viewModel.cpuUsage * 100))%")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.blue)
+                }
+                
+                ProgressView(value: viewModel.cpuUsage)
+                    .tint(.blue)
+                
+                Text("İşlemci Çekirdek Yükü")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .background(ColorPalette.cardBackground)
+            .cornerRadius(10)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+            )
+            
+            // RAM
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "memorychip")
+                        .foregroundStyle(.purple)
+                        .frame(width: 20, height: 20)
+                        .background(Color.purple.opacity(0.1))
+                        .cornerRadius(5)
+                    
+                    Text("Bellek (RAM)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    
+                    Spacer()
+                    
+                    if let ram = viewModel.ramStats {
+                        Text("\(Int(ram.usagePercentage * 100))%")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.purple)
+                    }
+                }
+                
+                if let ram = viewModel.ramStats {
+                    ProgressView(value: ram.usagePercentage)
+                        .tint(.purple)
+                    
+                    Text("Dolu: \(ByteFormatter.format(Int64(ram.used))) • Boş: \(ByteFormatter.format(Int64(ram.free)))")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ProgressView(value: 0.0)
+                        .tint(.purple)
+                    
+                    Text("Ölçülüyor...")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(12)
+            .background(ColorPalette.cardBackground)
+            .cornerRadius(10)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+            )
+            
+            // Disk
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "internaldrive")
+                        .foregroundStyle(.orange)
+                        .frame(width: 20, height: 20)
+                        .background(Color.orange.opacity(0.1))
+                        .cornerRadius(5)
+                    
+                    Text("Depolama (Disk)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    
+                    Spacer()
+                    
+                    if let disk = viewModel.diskStats {
+                        Text("\(Int(disk.usagePercentage * 100))%")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.orange)
+                    }
+                }
+                
+                if let disk = viewModel.diskStats {
+                    ProgressView(value: disk.usagePercentage)
+                        .tint(.orange)
+                    
+                    Text("Dolu: \(ByteFormatter.format(disk.used)) • Boş: \(ByteFormatter.format(disk.free))")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ProgressView(value: 0.0)
+                        .tint(.orange)
+                    
+                    Text("Ölçülüyor...")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(12)
+            .background(ColorPalette.cardBackground)
+            .cornerRadius(10)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+            )
+        }
+    }
 }

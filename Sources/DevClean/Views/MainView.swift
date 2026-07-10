@@ -24,6 +24,10 @@ struct MainView: View {
                     switch selectedSidebar {
                     case .overview:
                         DashboardView(viewModel: viewModel)
+                    case .largeFiles:
+                        LargeFilesView(viewModel: viewModel)
+                    case .uninstaller:
+                        UninstallerView(viewModel: viewModel)
                     case .category(let type):
                         CategoryDetailView(viewModel: viewModel, categoryType: type)
                     case .history:
@@ -48,6 +52,8 @@ struct MainView: View {
 
 enum SidebarItem: Hashable {
     case overview
+    case largeFiles
+    case uninstaller
     case category(CategoryType)
     case history
 }

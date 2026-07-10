@@ -15,6 +15,29 @@ final class DashboardViewModel {
     var categoryToClean: CategoryType? = nil
     var historyRecords: [CleanHistoryItem] = []
 
+    // MARK: - Sistem Performans State
+    var cpuUsage: Double = 0.0
+    var ramStats: RAMStats? = nil
+    var diskStats: DiskStats? = nil
+    private var performanceTimer: Timer? = nil
+
+    // MARK: - Büyük Dosya Tarama State
+    var largeFiles: [LargeFileItem] = []
+    var isScanningLargeFiles = false
+    var largeFilesScanComplete = false
+
+    // MARK: - Uygulama Kaldırıcı State
+    var installedApps: [InstalledApp] = []
+    var isScanningApps = false
+    var appJunkItems: [AppJunkItem] = []
+    var selectedAppForUninstall: InstalledApp? = nil
+    var isScanningAppJunk = false
+
+    // MARK: - Servisler
+    private let performanceService = PerformanceService()
+    private let largeFilesService = LargeFilesService()
+    private let uninstallerService = UninstallerService()
+
     init() {
         loadHistory()
     }
@@ -236,6 +259,172 @@ final class DashboardViewModel {
         
         for i in scanResults[index].scannedTargets.indices {
             scanResults[index].scannedTargets[i].isSelected = !allSelected
+        }
+    }
+
+    // MARK: - Sistem Performansı Metotları
+
+    func startPerformanceMonitoring() {
+        performanceTimer?.invalidate()
+        performanceTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshPerformanceStats()
+            }
+        }
+        refreshPerformanceStats()
+    }
+
+    func stopPerformanceMonitoring() {
+        performanceTimer?.invalidate()
+        performanceTimer = nil
+    }
+
+    private func refreshPerformanceStats() {
+        cpuUsage = performanceService.getCPULoad()
+        ramStats = performanceService.getRAMStats()
+        diskStats = performanceService.getDiskStats()
+    }
+
+    // MARK: - Büyük Dosya Metotları
+
+    func startLargeFilesScan() {
+        isScanningLargeFiles = true
+        largeFilesScanComplete = false
+        largeFiles = []
+        Task {
+            let files = await largeFilesService.scanForLargeFiles()
+            self.largeFiles = files
+            self.isScanningLargeFiles = false
+            self.largeFilesScanComplete = true
+        }
+    }
+
+    func toggleLargeFileSelection(_ fileId: UUID) {
+        if let index = largeFiles.firstIndex(where: { $0.id == fileId }) {
+            largeFiles[index].isSelected.toggle()
+        }
+    }
+
+    func cleanSelectedLargeFiles() {
+        let selected = largeFiles.filter { $0.isSelected }
+        guard !selected.isEmpty else { return }
+        
+        showCleaningProgress = true
+        cleanProgressTotal = selected.count
+        cleanProgressCurrent = 0
+        cleanedSize = 0
+        appState = .cleaning
+        cleanProgressMessage = "Büyük dosyalar temizleniyor..."
+        
+        Task {
+            var freed: Int64 = 0
+            for item in selected {
+                cleanProgressCurrent += 1
+                cleanProgressMessage = "\(item.name) siliniyor..."
+                
+                let success = largeFilesService.deleteFile(at: item.path)
+                if success {
+                     freed += item.size
+                     cleanedSize += item.size
+                }
+            }
+            
+            if freed > 0 {
+                HistoryService.addRecord(
+                    freedSize: freed,
+                    categoryTypes: [.macos],
+                    details: selected.map { "Büyük Dosya (\(ByteFormatter.format($0.size))): \($0.path.path)" }
+                )
+                loadHistory()
+            }
+            
+            largeFiles.removeAll { $0.isSelected }
+            
+            appState = .cleaned(freed)
+            cleanProgressMessage = "Temizlik Tamamlandı! \(ByteFormatter.format(freed)) yer kazanıldı."
+            
+            try? await Task.sleep(for: .seconds(2))
+            showCleaningProgress = false
+            appState = .idle
+        }
+    }
+
+    // MARK: - Uygulama Kaldırıcı Metotları
+
+    func startAppsScan() {
+        isScanningApps = true
+        installedApps = []
+        selectedAppForUninstall = nil
+        appJunkItems = []
+        Task {
+            let apps = await uninstallerService.scanInstalledApps()
+            self.installedApps = apps
+            self.isScanningApps = false
+        }
+    }
+
+    func selectAppForUninstall(_ app: InstalledApp) {
+        selectedAppForUninstall = app
+        appJunkItems = []
+        isScanningAppJunk = true
+        
+        Task {
+            let junks = await uninstallerService.scanJunk(for: app)
+            self.appJunkItems = junks
+            self.isScanningAppJunk = false
+        }
+    }
+
+    func toggleAppJunkSelection(_ junkId: UUID) {
+        if let index = appJunkItems.firstIndex(where: { $0.id == junkId }) {
+            appJunkItems[index].isSelected.toggle()
+        }
+    }
+
+    func uninstallSelectedApp() {
+        guard let app = selectedAppForUninstall else { return }
+        let selectedJunks = appJunkItems.filter { $0.isSelected }
+        guard !selectedJunks.isEmpty else { return }
+        
+        showCleaningProgress = true
+        cleanProgressTotal = selectedJunks.count
+        cleanProgressCurrent = 0
+        cleanedSize = 0
+        appState = .cleaning
+        cleanProgressMessage = "\(app.name) kaldırılıyor..."
+        
+        Task {
+            var freed: Int64 = 0
+            for item in selectedJunks {
+                cleanProgressCurrent += 1
+                cleanProgressMessage = "\(item.name) temizleniyor..."
+                
+                let success = await uninstallerService.deleteJunk(item)
+                if success {
+                    freed += item.size
+                    cleanedSize += item.size
+                }
+            }
+            
+            if freed > 0 {
+                HistoryService.addRecord(
+                    freedSize: freed,
+                    categoryTypes: [.macos],
+                    details: selectedJunks.map { "Uygulama Artığı (\(ByteFormatter.format($0.size))): \($0.path.path)" }
+                )
+                loadHistory()
+            }
+            
+            installedApps.removeAll { $0.id == app.id }
+            selectedAppForUninstall = nil
+            appJunkItems = []
+            
+            appState = .cleaned(freed)
+            cleanProgressMessage = "Uygulama başarıyla kaldırıldı! \(ByteFormatter.format(freed)) yer kazanıldı."
+            
+            try? await Task.sleep(for: .seconds(2))
+            showCleaningProgress = false
+            appState = .idle
         }
     }
 }
