@@ -1,0 +1,151 @@
+import SwiftUI
+
+// MARK: - Temizleme Onay Sheet
+
+struct CleanConfirmSheet: View {
+    var viewModel: DashboardViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    // Yüksek riskli öğeler için ayrı onay
+    @State private var confirmHighRisk = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Başlık
+            VStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(.orange)
+                    .symbolEffect(.pulse, options: .repeating)
+
+                Text(Strings.cleanConfirmTitle)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.primary)
+
+                Text(Strings.cleanConfirmMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.top, 24)
+            .padding(.bottom, 16)
+
+            Divider()
+
+            // Breakdown Listesi
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(viewModel.categoriesWithContent) { result in
+                        let selectedSize = result.selectedSize
+                        if selectedSize > 0 {
+                            HStack {
+                                Image(systemName: result.categoryType.icon)
+                                    .foregroundStyle(ColorPalette.color(for: result.categoryType))
+                                    .frame(width: 24)
+
+                                Text(result.categoryType.displayName)
+                                    .font(.body)
+
+                                Spacer()
+
+                                Text(ByteFormatter.format(selectedSize))
+                                    .font(.body.weight(.semibold).monospacedDigit())
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+            .frame(maxHeight: 200)
+
+            // Toplam
+            HStack {
+                Text("Toplam silinecek")
+                    .font(.headline)
+                Spacer()
+                Text(ByteFormatter.format(viewModel.totalSelectedSize))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(.orange)
+            }
+            .padding(16)
+            .background(Color.orange.opacity(0.1))
+
+            // Yüksek Riskli Uyarı
+            if hasHighRiskTargets {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(Strings.cleanHighRiskWarning, systemImage: "xmark.shield.fill")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.red)
+
+                    ForEach(highRiskTargets) { target in
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .foregroundStyle(.red)
+                                .font(.caption)
+                            Text("\(target.name) (\(ByteFormatter.format(target.size)))")
+                                .font(.caption)
+                        }
+                    }
+
+                    Toggle(isOn: $confirmHighRisk) {
+                        Text("Yüksek riskli öğeleri silmeyi onaylıyorum")
+                            .font(.caption.weight(.medium))
+                    }
+                    .toggleStyle(.checkbox)
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.red.opacity(0.08))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(.red.opacity(0.2), lineWidth: 1)
+                        )
+                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+
+            Divider()
+
+            // Butonlar
+            HStack(spacing: 12) {
+                Button(Strings.cancel) {
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.escape)
+
+                Spacer()
+
+                Button(action: {
+                    viewModel.startClean()
+                    dismiss()
+                }) {
+                    Label(Strings.confirmClean, systemImage: "trash.fill")
+                        .font(.body.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .disabled(hasHighRiskTargets && !confirmHighRisk)
+                .keyboardShortcut(.return)
+            }
+            .padding(16)
+        }
+        .frame(width: 480)
+    }
+
+    // MARK: - Computed
+
+    private var hasHighRiskTargets: Bool {
+        !highRiskTargets.isEmpty
+    }
+
+    private var highRiskTargets: [CleanTarget] {
+        viewModel.scanResults
+            .flatMap(\.targets)
+            .filter { $0.isSelected && $0.riskLevel == .high && $0.exists && $0.size > 0 }
+    }
+}
