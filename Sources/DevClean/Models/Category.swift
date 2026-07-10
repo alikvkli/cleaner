@@ -61,13 +61,13 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
 
     var icon: String {
         switch self {
-        case .node: return "cube.box.fill"
-        case .flutter: return "bird.fill"
-        case .gradle: return "hammer.fill"
-        case .composer: return "music.note.list"
-        case .python: return "chevron.left.forwardslash.chevron.right"
+        case .node: return "hexagon.fill"
+        case .flutter: return "chevron.right.2"
+        case .gradle: return "gearshape.fill"
+        case .composer: return "shippingbox.fill"
+        case .python: return "curlybraces"
         case .ruby: return "diamond.fill"
-        case .docker: return "shippingbox.fill"
+        case .docker: return "square.stack.3d.down.right.fill"
         case .macos: return "apple.logo"
         }
     }

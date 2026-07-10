@@ -84,16 +84,23 @@ actor CleanerService {
             return false
         }
         
-        // Kişisel klasörlerin korunması (Fotoğraflar, albümler vb. asla silinemez)
-        let unsafeSubstrings = [
-            "/pictures", "/photos", "/photoslibrary", ".photoslibrary",
-            "/desktop", "/documents", "/downloads", "/music", "/movies"
+        // Kişisel ana klasörlerin kendisinin silinmesini kesinlikle önle
+        let personalFolders = [
+            home + "/desktop",
+            home + "/documents",
+            home + "/downloads",
+            home + "/pictures",
+            home + "/music",
+            home + "/movies",
+            home + "/library"
         ]
+        if personalFolders.contains(path) {
+            return false
+        }
         
-        for substring in unsafeSubstrings {
-            if path.contains(substring) {
-                return false
-            }
+        // Fotoğrafların, albümlerin ve fotoğraf kütüphanelerinin korunması
+        if path.contains("/pictures") || path.contains("/photos") || path.contains("photoslibrary") {
+            return false
         }
         
         // Sadece izin verilen geliştirici hedefleri silinebilir
