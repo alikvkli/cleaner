@@ -25,6 +25,7 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2025 DevClean"
         INFOPLIST_KEY_CFBundleDisplayName: DevClean
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.utilities"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CURRENT_PROJECT_VERSION: 1
         MARKETING_VERSION: 1.0.0
         COMBINE_HIDPI_IMAGES: YES

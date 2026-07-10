@@ -143,10 +143,12 @@ struct DashboardView: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "magnifyingglass.circle")
-                .font(.system(size: 64))
-                .foregroundStyle(.secondary)
-                .symbolEffect(.pulse, options: .repeating)
+            Image("AppLogo")
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 96, height: 96)
+                .shadow(color: .black.opacity(0.08), radius: 5, y: 3)
+                .padding(.bottom, 8)
 
             Text(Strings.noDataYet)
                 .font(.title2.weight(.semibold))
