@@ -38,18 +38,12 @@ struct CategoryDetailView: View {
 
     private var header: some View {
         HStack(spacing: 16) {
-            Image(systemName: categoryType.icon)
-                .font(.system(size: 32))
-                .foregroundStyle(ColorPalette.color(for: categoryType))
-                .frame(width: 56, height: 56)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(ColorPalette.color(for: categoryType).opacity(0.15))
-                )
+            CategoryIcon(type: categoryType, size: 32)
+                .frame(width: 40, height: 40)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(categoryType.displayName)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(.primary)
 
                 Text(Strings.categoryDescription(for: categoryType))
@@ -63,7 +57,7 @@ struct CategoryDetailView: View {
                 VStack(alignment: .trailing, spacing: 8) {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(result.formattedSize)
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .font(.system(size: 28, weight: .bold))
                             .foregroundStyle(.primary)
                         Text("toplam")
                             .font(.caption)
@@ -204,9 +198,17 @@ struct CategoryDetailView: View {
                 .foregroundStyle(ColorPalette.color(for: categoryType).opacity(0.7))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(scanned.parentProject)/\(scanned.patternName)")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
+                HStack(spacing: 8) {
+                    Text("\(scanned.parentProject)/\(scanned.patternName)")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+
+                    if let lastUsed = scanned.lastUsedDescription {
+                        Text(lastUsed)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 Text(scanned.path.path)
                     .font(.caption2)

@@ -139,7 +139,8 @@ final class UninstallerService {
                 let targetURL = parentURL.appendingPathComponent(bundleId + suffix)
                 searchTargets.append(targetURL)
             }
-            if !name.isEmpty {
+            // Çok kısa/genel isimlerle (ör. "Mail") başka uygulamaların verisi eşleşmesin
+            if name.count >= 4 {
                 let targetURL = parentURL.appendingPathComponent(name + suffix)
                 searchTargets.append(targetURL)
             }
@@ -159,7 +160,12 @@ final class UninstallerService {
     
     func deleteJunk(_ item: AppJunkItem) async -> Bool {
         do {
-            try FileManager.default.removeItem(at: item.path)
+            if item.path.pathExtension == "app" {
+                // Uygulama paketi geri alınabilsin diye Çöp Kutusu'na taşınır
+                try FileManager.default.trashItem(at: item.path, resultingItemURL: nil)
+            } else {
+                try FileManager.default.removeItem(at: item.path)
+            }
             return true
         } catch {
             print("Failed to delete junk \(item.path.path): \(error)")

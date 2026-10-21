@@ -14,6 +14,10 @@ enum ColorPalette {
         case .python:   return Color.yellow
         case .ruby:     return Color.red
         case .docker:   return Color.teal
+        case .rust:     return Color.brown
+        case .go:       return Color.cyan
+        case .dotnet:   return Color.indigo
+        case .swift:    return Color.pink
         case .macos:    return Color.blue
         }
     }

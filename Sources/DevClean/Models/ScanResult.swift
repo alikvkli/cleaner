@@ -30,6 +30,8 @@ struct ScanResult: Identifiable {
 enum ScanProgress {
     case started
     case scanningCategory(CategoryType)
+    case scanningProjects            // Ev dizininde proje bazlı tarama
+    case projectsDone
     case foundTarget(CleanTarget)
     case foundScannedTarget(ScannedTarget, CategoryType)
     case categoryDone(CategoryType, Int64)

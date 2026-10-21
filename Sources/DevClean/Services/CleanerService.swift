@@ -37,6 +37,26 @@ actor CleanerService {
                     } catch {
                         progress(.error(path: target.name, message: error.localizedDescription))
                     }
+                } else if target.action == .simctlUnavailable {
+                    do {
+                        let _ = try await ShellService.run("xcrun", arguments: ["simctl", "delete", "unavailable"])
+                        let freed = target.size
+                        totalFreed += freed
+                        progress(.cleaned(path: target.name, freedSize: freed))
+                    } catch {
+                        progress(.error(path: target.name, message: error.localizedDescription))
+                    }
+                } else if target.action == .brewCleanup {
+                    do {
+                        let _ = try await ShellService.run("brew", arguments: ["cleanup", "-s", "--prune=all"])
+                        let freed = await deleteDirectory(at: target.path)
+                        totalFreed += freed
+                        progress(.cleaned(path: target.name, freedSize: freed))
+                    } catch {
+                        let freed = await deleteDirectory(at: target.path)
+                        totalFreed += freed
+                        progress(.cleaned(path: target.name, freedSize: freed))
+                    }
                 } else {
                     // Dosya sistemi bazlı temizleme
                     let freed = await deleteDirectory(at: target.path)
@@ -99,30 +119,35 @@ actor CleanerService {
         }
         
         // Fotoğrafların, albümlerin ve fotoğraf kütüphanelerinin korunması
-        if path.contains("/pictures") || path.contains("/photos") || path.contains("photoslibrary") {
+        if path.contains("/pictures/") || path.contains("/photos/") || path.contains("photoslibrary") {
             return false
         }
         
-        // Sadece izin verilen geliştirici hedefleri silinebilir
-        let allowedSubstrings = [
-            "node_modules", ".next", ".nuxt", "build", ".dart_tool",
-            ".gradle", "vendor", "__pycache__", ".venv", "venv",
-            ".tox", ".mypy_cache", ".pytest_cache", ".gem", ".bundle",
-            "deriveddata", "archives", "ios devicesupport", "cocoapods",
-            "homebrew", "avd", "logs", ".trash", ".npm", ".cache", "caches",
-            "coresimulator"
-        ]
-        
-        var isAllowed = false
-        for allowed in allowedSubstrings {
-            if path.contains(allowed) {
-                isAllowed = true
-                break
-            }
+        // Sadece bilinen kategori hedefleri silinebilir:
+        // 1) Sabit hedef yolları (veya altındaki öğeler)
+        // 2) Tarama pattern'leriyle birebir eşleşen dizin adları (yol bileşeni/sonek olarak)
+        for fixed in Self.allowedFixedPaths {
+            if path == fixed || path.hasPrefix(fixed + "/") { return true }
         }
-        
-        return isAllowed
+        for pattern in Self.allowedPatternSuffixes {
+            if path.hasSuffix("/" + pattern) || path.contains("/" + pattern + "/") { return true }
+        }
+        return false
     }
+
+    /// Kategori tanımlarından türetilen izinli sabit yollar (küçük harf, standardize)
+    private static let allowedFixedPaths: [String] = {
+        CategoryRegistry.allCategories
+            .flatMap { $0.fixedTargets }
+            .map { $0.path.standardized.path.lowercased() }
+    }()
+
+    /// Kategori tanımlarından türetilen izinli proje dizin adları (ör. "node_modules", "vendor/bundle")
+    private static let allowedPatternSuffixes: [String] = {
+        CategoryRegistry.allCategories
+            .flatMap { $0.scanPatterns }
+            .map { $0.directoryName.lowercased() }
+    }()
 
     private func deleteDirectory(at url: URL) async -> Int64 {
         guard isPathSafeToDelete(at: url) else {
@@ -167,7 +192,8 @@ actor CleanerService {
 
     // MARK: - Yardımcılar
 
-    private func dockerTypeForTarget(_ name: String) -> String {
+    private func dockerTypeForTarget(_ rawName: String) -> String {
+        let name = rawName.lowercased()
         if name.contains("image") { return "images" }
         if name.contains("build") { return "builder" }
         if name.contains("container") { return "containers" }

@@ -24,14 +24,26 @@ final class LargeFilesService {
     
     // Güvenli klasör kontrolü: Fotoğraf kütüphaneleri ve sistem kütüphaneleri taranmaz
     private func isPathSafeToScan(_ url: URL) -> Bool {
+        return !isProtected(url)
+    }
+
+    /// Ev dizinindeki Library/Pictures klasörleri ve fotoğraf kütüphaneleri korunur.
+    /// (Eski kontrol "/library" geçen her yolu engelliyordu; ör. ~/Documents/library-books yanlışlıkla atlanıyordu.)
+    private func isProtected(_ url: URL) -> Bool {
         let path = url.standardized.path.lowercased()
-        if path.contains("/library") || path.contains("/pictures") || path.contains("/photos") || path.contains("photoslibrary") {
-            return false
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardized.path.lowercased()
+        for protected in [home + "/library", home + "/pictures"] {
+            if path == protected || path.hasPrefix(protected + "/") { return true }
         }
-        return true
+        return path.contains(".photoslibrary") || path.contains(".photolibrary")
     }
     
     func scanForLargeFiles(minSize: Int64 = 100 * 1024 * 1024) async -> [LargeFileItem] {
+        scanSync(minSize: minSize)
+    }
+    
+    /// Senkron tarama (async bağlamda enumerator makeIterator kullanılamadığı için ayrıldı)
+    private func scanSync(minSize: Int64) -> [LargeFileItem] {
         let fileManager = FileManager.default
         let home = fileManager.homeDirectoryForCurrentUser
         
@@ -92,13 +104,11 @@ final class LargeFilesService {
     }
     
     func deleteFile(at url: URL) -> Bool {
-        let path = url.standardized.path.lowercased()
-        if path.contains("/pictures") || path.contains("/photos") || path.contains("photoslibrary") || path.contains("/library") {
-            return false
-        }
+        if isProtected(url) { return false }
         
         do {
-            try FileManager.default.removeItem(at: url)
+            // Geri alınabilirlik için kalıcı silmek yerine Çöp Kutusu'na taşı
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             return true
         } catch {
             print("Failed to delete file \(url.path): \(error)")

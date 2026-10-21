@@ -9,7 +9,7 @@ struct LargeFilesView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Büyük Dosya Yönetimi")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.primary)
                     Text("Masaüstü, İndirilenler ve Belgeler dizinlerindeki devasa dosyaları bulun")
                         .font(.subheadline)

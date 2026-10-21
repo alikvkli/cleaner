@@ -33,7 +33,13 @@ final class DashboardViewModel {
     var selectedAppForUninstall: InstalledApp? = nil
     var isScanningAppJunk = false
 
+    // MARK: - Sistem Artıkları State
+    var junkItems: [JunkItem] = []
+    var isScanningJunk = false
+    var junkScanComplete = false
+
     // MARK: - Servisler
+    private let junkService = SystemJunkService()
     private let performanceService = PerformanceService()
     private let largeFilesService = LargeFilesService()
     private let uninstallerService = UninstallerService()
@@ -54,6 +60,13 @@ final class DashboardViewModel {
     // Tarama ilerleme
     var scanProgressMessage = ""
     var scanProgressCategory: CategoryType? = nil
+    var scannedCategories: Set<CategoryType> = []
+    var projectScanDone = false
+    var scanStatusText = ""
+    /// Adımlar: her kategori için sabit hedef taraması + 1 proje taraması
+    var scanStepsTotal: Int { CategoryType.allCases.count + 1 }
+    var scanStepsDone: Int { scannedCategories.count + (projectScanDone ? 1 : 0) }
+    var scanFoundSize: Int64 = 0
 
     // Temizleme ilerleme
     var cleanProgressMessage = ""
@@ -96,13 +109,18 @@ final class DashboardViewModel {
         appState = .scanning
         scanResults = []
         scanProgressMessage = ""
+        scanProgressCategory = nil
+        scannedCategories = []
+        projectScanDone = false
+        scanStatusText = "Hazırlanıyor"
+        scanFoundSize = 0
 
         Task {
             let startTime = Date()
             let categories = CategoryRegistry.allCategories
-            let results = await scanner.scanAll(categories: categories) { [weak self] progress in
+            let results = await scanner.scanAll(categories: categories) { progress in
                 Task { @MainActor in
-                    self?.handleScanProgress(progress)
+                    self.handleScanProgress(progress)
                 }
             }
 
@@ -124,6 +142,7 @@ final class DashboardViewModel {
 
         case .scanningCategory(let type):
             scanProgressCategory = type
+            scanStatusText = type.displayName
             scanProgressMessage = Strings.scanningProgress(type.displayName)
 
         case .foundTarget(let target):
@@ -131,10 +150,19 @@ final class DashboardViewModel {
                 scanProgressMessage = "\(target.name): \(ByteFormatter.format(target.size))"
             }
 
+        case .scanningProjects:
+            scanStatusText = "Proje dizinleri"
+
+        case .projectsDone:
+            projectScanDone = true
+
         case .foundScannedTarget(let scanned, _):
+            scanFoundSize += scanned.size
             scanProgressMessage = "\(scanned.parentProject)/\(scanned.patternName): \(ByteFormatter.format(scanned.size))"
 
         case .categoryDone(let type, let size):
+            scannedCategories.insert(type)
+            scanFoundSize += size
             if size > 0 {
                 scanProgressMessage = "\(type.displayName): \(ByteFormatter.format(size)) bulundu"
             }
@@ -165,9 +193,9 @@ final class DashboardViewModel {
         }
 
         Task {
-            let freed = await cleaner.clean(results: targetsToClean) { [weak self] progress in
+            let freed = await cleaner.clean(results: targetsToClean) { progress in
                 Task { @MainActor in
-                    self?.handleCleanProgress(progress)
+                    self.handleCleanProgress(progress)
                 }
             }
 
@@ -190,6 +218,9 @@ final class DashboardViewModel {
                 HistoryService.addRecord(freedSize: freed, categoryTypes: cleanedCategories, details: details)
                 self.loadHistory()
             }
+
+            // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
+            self.categoryToClean = nil
 
             // 2 saniye sonra progressi kapat ve yeniden tara
             try? await Task.sleep(for: .seconds(2))
@@ -316,16 +347,20 @@ final class DashboardViewModel {
         appState = .cleaning
         cleanProgressMessage = "Büyük dosyalar temizleniyor..."
         
+        let service = largeFilesService
         Task {
             var freed: Int64 = 0
+            var deleted: [LargeFileItem] = []
             for item in selected {
                 cleanProgressCurrent += 1
                 cleanProgressMessage = "\(item.name) siliniyor..."
                 
-                let success = largeFilesService.deleteFile(at: item.path)
+                // Dosya işlemi ana thread'i dondurmasın
+                let success = await Task.detached { service.deleteFile(at: item.path) }.value
                 if success {
-                     freed += item.size
-                     cleanedSize += item.size
+                    freed += item.size
+                    cleanedSize += item.size
+                    deleted.append(item)
                 }
             }
             
@@ -333,20 +368,106 @@ final class DashboardViewModel {
                 HistoryService.addRecord(
                     freedSize: freed,
                     categoryTypes: [.macos],
-                    details: selected.map { "Büyük Dosya (\(ByteFormatter.format($0.size))): \($0.path.path)" }
+                    details: deleted.map { "Büyük Dosya (\(ByteFormatter.format($0.size))): \($0.path.path)" }
                 )
                 loadHistory()
             }
             
-            largeFiles.removeAll { $0.isSelected }
+            // Yalnızca gerçekten silinenleri listeden kaldır (başarısızlar seçili kalır)
+            let deletedIds = Set(deleted.map(\.id))
+            largeFiles.removeAll { deletedIds.contains($0.id) }
             
             appState = .cleaned(freed)
-            cleanProgressMessage = "Temizlik Tamamlandı! \(ByteFormatter.format(freed)) yer kazanıldı."
+            cleanProgressMessage = freed > 0
+                ? "Temizlik Tamamlandı! \(ByteFormatter.format(freed)) yer kazanıldı."
+                : "Hiçbir dosya silinemedi."
             
             try? await Task.sleep(for: .seconds(2))
             showCleaningProgress = false
-            appState = .idle
+            restoreAppStateAfterSideTask()
         }
+    }
+
+    // MARK: - Sistem Artıkları Metotları
+
+    var selectedJunkItems: [JunkItem] { junkItems.filter(\.isSelected) }
+
+    func startJunkScan() {
+        isScanningJunk = true
+        junkScanComplete = false
+        junkItems = []
+        let service = junkService
+        Task {
+            let items = await Task.detached { await service.scan() }.value
+            self.junkItems = items
+            self.isScanningJunk = false
+            self.junkScanComplete = true
+        }
+    }
+
+    func toggleJunk(_ id: UUID) {
+        if let i = junkItems.firstIndex(where: { $0.id == id }) { junkItems[i].isSelected.toggle() }
+    }
+
+    func toggleJunkGroup(_ group: JunkGroup) {
+        let indices = junkItems.indices.filter { junkItems[$0].group == group }
+        let allSelected = indices.allSatisfy { junkItems[$0].isSelected }
+        for i in indices { junkItems[i].isSelected = !allSelected }
+    }
+
+    func cleanSelectedJunk() {
+        let selected = selectedJunkItems
+        guard !selected.isEmpty else { return }
+
+        showCleaningProgress = true
+        cleanProgressTotal = selected.count
+        cleanProgressCurrent = 0
+        cleanedSize = 0
+        appState = .cleaning
+        cleanProgressMessage = "Sistem artıkları temizleniyor..."
+
+        let service = junkService
+        Task {
+            var freed: Int64 = 0
+            var deleted: [JunkItem] = []
+            for item in selected {
+                cleanProgressCurrent += 1
+                cleanProgressMessage = "\(item.name) temizleniyor..."
+                let ok = await Task.detached { service.remove(item) }.value
+                if ok {
+                    freed += item.size
+                    cleanedSize += item.size
+                    deleted.append(item)
+                }
+            }
+
+            if freed > 0 {
+                HistoryService.addRecord(
+                    freedSize: freed,
+                    categoryTypes: [.macos],
+                    details: deleted.map { "Sistem Artığı (\(ByteFormatter.format($0.size))): \($0.path.path)" }
+                )
+                loadHistory()
+            }
+
+            let deletedIds = Set(deleted.map(\.id))
+            junkItems.removeAll { deletedIds.contains($0.id) }
+
+            appState = .cleaned(freed)
+            let failed = selected.count - deleted.count
+            cleanProgressMessage = failed == 0
+                ? "\(ByteFormatter.format(freed)) temizlendi."
+                : "\(failed) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) temizlendi."
+
+            try? await Task.sleep(for: .seconds(2))
+            showCleaningProgress = false
+            restoreAppStateAfterSideTask()
+        }
+    }
+
+    /// Büyük dosya / uygulama kaldırma sonrası; mevcut tarama sonuçları varsa Dashboard'u bozmadan .scanned durumuna dön
+    private func restoreAppStateAfterSideTask() {
+        appState = scanResults.isEmpty ? .idle : .scanned
     }
 
     // MARK: - Uygulama Kaldırıcı Metotları
@@ -395,6 +516,7 @@ final class DashboardViewModel {
         
         Task {
             var freed: Int64 = 0
+            var deleted: [AppJunkItem] = []
             for item in selectedJunks {
                 cleanProgressCurrent += 1
                 cleanProgressMessage = "\(item.name) temizleniyor..."
@@ -403,6 +525,7 @@ final class DashboardViewModel {
                 if success {
                     freed += item.size
                     cleanedSize += item.size
+                    deleted.append(item)
                 }
             }
             
@@ -410,21 +533,33 @@ final class DashboardViewModel {
                 HistoryService.addRecord(
                     freedSize: freed,
                     categoryTypes: [.macos],
-                    details: selectedJunks.map { "Uygulama Artığı (\(ByteFormatter.format($0.size))): \($0.path.path)" }
+                    details: deleted.map { "Uygulama Artığı (\(ByteFormatter.format($0.size))): \($0.path.path)" }
                 )
                 loadHistory()
             }
             
-            installedApps.removeAll { $0.id == app.id }
-            selectedAppForUninstall = nil
-            appJunkItems = []
+            // Uygulama paketi gerçekten silindiyse listeden kaldır; başarısızsa kullanıcı tekrar deneyebilsin
+            let bundleRemoved = !FileManager.default.fileExists(atPath: app.appPath.path)
+            let failedCount = selectedJunks.count - deleted.count
+            if bundleRemoved {
+                installedApps.removeAll { $0.id == app.id }
+                selectedAppForUninstall = nil
+                appJunkItems = []
+            } else {
+                let deletedIds = Set(deleted.map(\.id))
+                appJunkItems.removeAll { deletedIds.contains($0.id) }
+            }
             
             appState = .cleaned(freed)
-            cleanProgressMessage = "Uygulama başarıyla kaldırıldı! \(ByteFormatter.format(freed)) yer kazanıldı."
+            if failedCount == 0 && bundleRemoved {
+                cleanProgressMessage = "Uygulama başarıyla kaldırıldı! \(ByteFormatter.format(freed)) yer kazanıldı."
+            } else {
+                cleanProgressMessage = "\(failedCount) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) yer kazanıldı."
+            }
             
             try? await Task.sleep(for: .seconds(2))
             showCleaningProgress = false
-            appState = .idle
+            restoreAppStateAfterSideTask()
         }
     }
 }

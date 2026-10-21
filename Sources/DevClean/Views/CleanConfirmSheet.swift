@@ -13,10 +13,9 @@ struct CleanConfirmSheet: View {
         VStack(spacing: 0) {
             // Başlık
             VStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.orange)
-                    .symbolEffect(.pulse, options: .repeating)
+                Image(systemName: "trash")
+                    .font(.system(size: 32, weight: .light))
+                    .foregroundStyle(.secondary)
 
                 Text(Strings.cleanConfirmTitle)
                     .font(.title2.weight(.bold))
@@ -39,8 +38,7 @@ struct CleanConfirmSheet: View {
                         let selectedSize = result.selectedSize
                         if selectedSize > 0 {
                             HStack {
-                                Image(systemName: result.categoryType.icon)
-                                    .foregroundStyle(ColorPalette.color(for: result.categoryType))
+                                CategoryIcon(type: result.categoryType, size: 16)
                                     .frame(width: 24)
 
                                 Text(result.categoryType.displayName)
@@ -66,11 +64,10 @@ struct CleanConfirmSheet: View {
                     .font(.headline)
                 Spacer()
                 Text(ByteFormatter.format(totalSelectedSize))
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundStyle(.orange)
+                    .font(.title3.weight(.semibold).monospacedDigit())
             }
             .padding(16)
-            .background(Color.orange.opacity(0.1))
+            .background(Color.primary.opacity(0.04))
 
             // Yüksek Riskli Uyarı
             if hasHighRiskTargets {
@@ -90,7 +87,7 @@ struct CleanConfirmSheet: View {
                     }
 
                     Toggle(isOn: $confirmHighRisk) {
-                        Text("Yüksek riskli öğeleri silmeyi onaylıyorum")
+                        Text("Bu verilerin kaybolabileceğini biliyorum")
                             .font(.caption.weight(.medium))
                     }
                     .toggleStyle(.checkbox)

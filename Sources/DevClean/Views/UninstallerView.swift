@@ -61,8 +61,6 @@ struct UninstallerView: View {
                                     .font(.title2)
                                     .foregroundStyle(isSelected ? .white : .secondary)
                                     .frame(width: 32, height: 32)
-                                    .background(isSelected ? Color.white.opacity(0.2) : Color.secondary.opacity(0.1))
-                                    .cornerRadius(6)
                             }
                             
                             VStack(alignment: .leading, spacing: 2) {
@@ -108,8 +106,6 @@ struct UninstallerView: View {
                                 .font(.system(size: 32))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 56, height: 56)
-                                .background(Color.secondary.opacity(0.1))
-                                .cornerRadius(12)
                         }
                         
                         VStack(alignment: .leading, spacing: 4) {
@@ -174,8 +170,6 @@ struct UninstallerView: View {
                                         .font(.title3)
                                         .foregroundStyle(iconDetails.color)
                                         .frame(width: 28, height: 28)
-                                        .background(iconDetails.color.opacity(0.1))
-                                        .cornerRadius(6)
                                     
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(junk.name)

@@ -63,6 +63,8 @@ actor ScannerService {
                 totalSize: totalSize,
                 scanDate: Date()
             )
+            // Sabit hedeflerin taraması bitti → ilerleme çubuğu kategori kategori dolsun
+            progress(.categoryDone(category.type, totalSize))
         }
 
         // 2. Proje bazlı tek geçişli recursive tarama
@@ -78,7 +80,7 @@ actor ScannerService {
         }
 
         if !rules.isEmpty {
-            progress(.scanningCategory(.node)) // Genel tarama durumu
+            progress(.scanningProjects)
             let home = fileManager.homeDirectoryForCurrentUser
             var scannedMap: [CategoryType: [ScannedTarget]] = [:]
 
@@ -99,6 +101,7 @@ actor ScannerService {
                     resultsMap[categoryType] = result
                 }
             }
+            progress(.projectsDone)
         }
 
         // Kategorileri sıralı şekilde listeye çevir ve bitir
@@ -106,7 +109,6 @@ actor ScannerService {
         for category in categories {
             if let result = resultsMap[category.type] {
                 finalResults.append(result)
-                progress(.categoryDone(category.type, result.totalSize))
             }
         }
 
@@ -144,13 +146,23 @@ actor ScannerService {
 
             // Eşleşen bir kural var mı kontrol et
             var matchedRule: PatternMatchRule? = nil
+            let parentURL = item.deletingLastPathComponent()
             for rule in rules {
                 if name == rule.directoryName {
                     if let marker = rule.markerFile {
-                        let markerPath = item.deletingLastPathComponent().appendingPathComponent(marker)
-                        if fileManager.fileExists(atPath: markerPath.path) {
-                            matchedRule = rule
-                            break
+                        if marker.hasPrefix("*.") {
+                            let ext = String(marker.dropFirst(2)).lowercased()
+                            let siblings = (try? fileManager.contentsOfDirectory(at: parentURL, includingPropertiesForKeys: nil)) ?? []
+                            if siblings.contains(where: { $0.pathExtension.lowercased() == ext }) {
+                                matchedRule = rule
+                                break
+                            }
+                        } else {
+                            let markerPath = parentURL.appendingPathComponent(marker)
+                            if fileManager.fileExists(atPath: markerPath.path) {
+                                matchedRule = rule
+                                break
+                            }
                         }
                     } else {
                         matchedRule = rule
@@ -163,12 +175,15 @@ actor ScannerService {
             if let rule = matchedRule {
                 let size = await FileSizeService.directorySize(at: item)
                 if size > 0 {
-                    let parentName = item.deletingLastPathComponent().lastPathComponent
+                    let parentName = parentURL.lastPathComponent
+                    let lastUsed = detectProjectLastUsedDate(at: parentURL)
                     let scanned = ScannedTarget(
                         path: item,
                         size: size,
                         parentProject: parentName,
-                        patternName: rule.directoryName
+                        patternName: rule.directoryName,
+                        isSelected: true,
+                        lastUsed: lastUsed
                     )
 
                     var list = scannedMap[rule.categoryType] ?? []
@@ -205,5 +220,31 @@ actor ScannerService {
         if name.contains("container") { return "Containers" }
         if name.contains("volume") { return "Local Volumes" }
         return ""
+    }
+
+    /// Projedeki son geliştirici etkinliğini tespit et (Git, lock dosyaları, manifest dosyaları)
+    private func detectProjectLastUsedDate(at projectURL: URL) -> Date? {
+        let gitLog = projectURL.appendingPathComponent(".git/logs/HEAD")
+        if let gitDate = (try? gitLog.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
+            return gitDate
+        }
+        let gitIndex = projectURL.appendingPathComponent(".git/index")
+        if let indexDate = (try? gitIndex.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
+            return indexDate
+        }
+
+        let keyFiles = [
+            "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb",
+            "Cargo.lock", "pubspec.lock", "Podfile.lock", "Gemfile.lock",
+            "composer.lock", "go.sum", "build.gradle", "Package.swift"
+        ]
+        for file in keyFiles {
+            let fileURL = projectURL.appendingPathComponent(file)
+            if let date = (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
+                return date
+            }
+        }
+
+        return (try? projectURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 }

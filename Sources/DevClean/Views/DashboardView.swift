@@ -1,15 +1,9 @@
 import SwiftUI
-import Charts
 
 // MARK: - Dashboard Görünümü
 
 struct DashboardView: View {
     var viewModel: DashboardViewModel
-
-    // Grid layout
-    private let columns = [
-        GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 16)
-    ]
 
     var body: some View {
         ScrollView {
@@ -25,9 +19,9 @@ struct DashboardView: View {
                     scanningIndicator
                 }
 
-                // Kategoriler Grid
+                // Tüm sonuçlar tek ekranda (kategori bazlı açılır liste)
                 if viewModel.hasResults {
-                    categoryGrid
+                    AllResultsView(viewModel: viewModel)
                 }
 
                 // Boş Durum
@@ -50,52 +44,65 @@ struct DashboardView: View {
     // MARK: - Üst Bölüm
 
     private var headerSection: some View {
-        HStack(spacing: 32) {
-            // Sol: Metin bilgileri
-            VStack(alignment: .leading, spacing: 12) {
-                Text(Strings.dashboardTitle)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-
-                if viewModel.hasResults {
-                    VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if viewModel.hasResults {
                         Text(Strings.totalCleanable)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
 
                         Text(viewModel.formattedTotalSize)
-                            .font(.system(size: 42, weight: .bold, design: .rounded))
-                            .foregroundStyle(.primary)
-                    }
+                            .font(.system(size: 36, weight: .semibold))
+                            .monospacedDigit()
 
-                    Text("\(viewModel.categoriesWithContent.count) kategoride temizlenebilir alan bulundu")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        Text("\(viewModel.categoriesWithContent.count) kategoride bulundu • seçili: \(ByteFormatter.format(viewModel.totalSelectedSize))")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(Strings.dashboardTitle)
+                            .font(.title.weight(.semibold))
+
+                        if viewModel.appState == .idle {
+                            Text(Strings.appTagline)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                if viewModel.hasResults {
+                    Button {
+                        viewModel.categoryToClean = nil
+                        viewModel.showCleanConfirm = true
+                    } label: {
+                        Text("Seçilenleri Temizle")
+                            .padding(.horizontal, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(viewModel.totalSelectedSize == 0)
                 } else if viewModel.appState == .idle {
-                    Text(Strings.appTagline)
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
+                    Button {
+                        viewModel.startScan()
+                    } label: {
+                        Text("Taramayı Başlat")
+                            .padding(.horizontal, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                 }
             }
 
-            Spacer()
-
-            // Sağ: Donut Chart
             if viewModel.hasResults {
-                DonutChartView(results: viewModel.categoriesWithContent)
-                    .frame(width: 180, height: 180)
+                StorageBarView(results: viewModel.categoriesWithContent.sorted { $0.totalSize > $1.totalSize })
             }
         }
-        .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(ColorPalette.cardBackground)
-                .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 12).fill(ColorPalette.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 
     // MARK: - Tarama Göstergesi
@@ -133,21 +140,6 @@ struct DashboardView: View {
         ))
     }
 
-    // MARK: - Kategori Grid
-
-    private var categoryGrid: some View {
-        LazyVGrid(columns: columns, spacing: 16) {
-            ForEach(viewModel.categoriesWithContent) { result in
-                CategoryCardView(result: result)
-                    .onTapGesture {
-                        withAnimation(.spring(duration: 0.3)) {
-                            viewModel.selectedCategory = result.categoryType
-                        }
-                    }
-            }
-        }
-    }
-
     // MARK: - Boş Durum
 
     private var emptyState: some View {
@@ -174,16 +166,15 @@ struct DashboardView: View {
 
     private var nothingFoundState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 64))
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 44, weight: .light))
                 .foregroundStyle(.green)
-                .symbolEffect(.bounce, value: viewModel.appState)
 
-            Text("Sisteminiz Temiz!")
-                .font(.title2.weight(.semibold))
+            Text("Temizlenecek bir şey bulunamadı")
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
 
-            Text("Herhangi bir geliştirici artığı bulunamadı. Harika!")
+            Text("Geliştirici önbellekleri ve proje artıkları zaten temiz.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -191,136 +182,61 @@ struct DashboardView: View {
         .padding(.vertical, 48)
     }
 
-    // MARK: - Sistem Performans Widget'ı
+    // MARK: - Sistem Durumu
 
     private var systemStatusWidgets: some View {
-        HStack(spacing: 16) {
-            // CPU
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "cpu")
-                        .foregroundStyle(.blue)
-                        .frame(width: 20, height: 20)
-                        .background(Color.blue.opacity(0.1))
-                        .cornerRadius(5)
-                    
-                    Text("İşlemci (CPU)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    Text("\(Int(viewModel.cpuUsage * 100))%")
-                        .font(.caption.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.blue)
-                }
-                
-                ProgressView(value: viewModel.cpuUsage)
-                    .tint(.blue)
-                
-                Text("İşlemci Çekirdek Yükü")
-                    .font(.system(size: 10))
+        HStack(spacing: 12) {
+            statTile(
+                title: "İşlemci", icon: "cpu",
+                value: viewModel.cpuUsage,
+                detail: "\(Int(viewModel.cpuUsage * 100))% kullanımda"
+            )
+
+            if let ram = viewModel.ramStats {
+                statTile(
+                    title: "Bellek", icon: "memorychip",
+                    value: ram.usagePercentage,
+                    detail: "\(ByteFormatter.format(Int64(ram.used))) / \(ByteFormatter.format(Int64(ram.total)))"
+                )
+            } else {
+                statTile(title: "Bellek", icon: "memorychip", value: 0, detail: "Ölçülüyor…")
+            }
+
+            if let disk = viewModel.diskStats {
+                statTile(
+                    title: "Depolama", icon: "internaldrive",
+                    value: disk.usagePercentage,
+                    detail: "\(ByteFormatter.format(disk.free)) boş"
+                )
+            } else {
+                statTile(title: "Depolama", icon: "internaldrive", value: 0, detail: "Ölçülüyor…")
+            }
+        }
+    }
+
+    private func statTile(title: String, icon: String, value: Double, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                Text("\(Int(value * 100))%")
+                    .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            .padding(12)
-            .background(ColorPalette.cardBackground)
-            .cornerRadius(10)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-            )
-            
-            // RAM
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "memorychip")
-                        .foregroundStyle(.purple)
-                        .frame(width: 20, height: 20)
-                        .background(Color.purple.opacity(0.1))
-                        .cornerRadius(5)
-                    
-                    Text("Bellek (RAM)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    if let ram = viewModel.ramStats {
-                        Text("\(Int(ram.usagePercentage * 100))%")
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.purple)
-                    }
-                }
-                
-                if let ram = viewModel.ramStats {
-                    ProgressView(value: ram.usagePercentage)
-                        .tint(.purple)
-                    
-                    Text("Dolu: \(ByteFormatter.format(Int64(ram.used))) • Boş: \(ByteFormatter.format(Int64(ram.free)))")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                } else {
-                    ProgressView(value: 0.0)
-                        .tint(.purple)
-                    
-                    Text("Ölçülüyor...")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(12)
-            .background(ColorPalette.cardBackground)
-            .cornerRadius(10)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-            )
-            
-            // Disk
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "internaldrive")
-                        .foregroundStyle(.orange)
-                        .frame(width: 20, height: 20)
-                        .background(Color.orange.opacity(0.1))
-                        .cornerRadius(5)
-                    
-                    Text("Depolama (Disk)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    if let disk = viewModel.diskStats {
-                        Text("\(Int(disk.usagePercentage * 100))%")
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.orange)
-                    }
-                }
-                
-                if let disk = viewModel.diskStats {
-                    ProgressView(value: disk.usagePercentage)
-                        .tint(.orange)
-                    
-                    Text("Dolu: \(ByteFormatter.format(disk.used)) • Boş: \(ByteFormatter.format(disk.free))")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                } else {
-                    ProgressView(value: 0.0)
-                        .tint(.orange)
-                    
-                    Text("Ölçülüyor...")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(12)
-            .background(ColorPalette.cardBackground)
-            .cornerRadius(10)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-            )
+
+            ProgressView(value: min(max(value, 0), 1))
+                .tint(value > 0.85 ? .orange : .accentColor)
+
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(ColorPalette.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 }

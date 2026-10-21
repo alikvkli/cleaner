@@ -13,6 +13,10 @@ enum CategoryRegistry {
         PythonCategory(),
         RubyCategory(),
         DockerCategory(),
+        RustCategory(),
+        GoCategory(),
+        DotNetCategory(),
+        SwiftCategory(),
         MacOSCategory()
     ]
 

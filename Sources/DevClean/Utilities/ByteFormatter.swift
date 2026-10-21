@@ -7,6 +7,7 @@ enum ByteFormatter {
         let f = ByteCountFormatter()
         f.allowedUnits = [.useBytes, .useKB, .useMB, .useGB, .useTB]
         f.countStyle = .file
+        f.allowsNonnumericFormatting = false  // "Zero bytes" yerine "0 bytes"
         return f
     }()
 

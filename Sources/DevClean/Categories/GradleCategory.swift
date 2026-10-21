@@ -48,6 +48,12 @@ struct GradleCategory: CleanCategory {
                 riskLevel: .low
             ),
             ScanPattern(
+                directoryName: "target",
+                markerFile: "pom.xml",
+                description: "Maven proje derleme çıktıları",
+                riskLevel: .low
+            ),
+            ScanPattern(
                 directoryName: ".gradle",
                 markerFile: "build.gradle",
                 description: "Proje düzeyinde Gradle cache",

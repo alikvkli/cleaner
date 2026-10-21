@@ -43,10 +43,10 @@ final class PerformanceService {
         guard kerr == KERN_SUCCESS else { return 0.0 }
         
         if let prev = prevCPULoadInfo {
-            let userDiff = Double(info.cpu_ticks.0 - prev.cpu_ticks.0)
-            let systemDiff = Double(info.cpu_ticks.1 - prev.cpu_ticks.1)
-            let idleDiff = Double(info.cpu_ticks.2 - prev.cpu_ticks.2)
-            let niceDiff = Double(info.cpu_ticks.3 - prev.cpu_ticks.3)
+            let userDiff = Double(info.cpu_ticks.0 &- prev.cpu_ticks.0)
+            let systemDiff = Double(info.cpu_ticks.1 &- prev.cpu_ticks.1)
+            let idleDiff = Double(info.cpu_ticks.2 &- prev.cpu_ticks.2)
+            let niceDiff = Double(info.cpu_ticks.3 &- prev.cpu_ticks.3)
             
             let totalDiff = userDiff + systemDiff + idleDiff + niceDiff
             prevCPULoadInfo = info

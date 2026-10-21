@@ -31,6 +31,21 @@ struct MacOSCategory: CleanCategory {
                 categoryType: .macos
             ),
             CleanTarget(
+                path: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices"),
+                name: "Xcode Kullanılmayan Simülatörler",
+                description: "Desteklenmeyen veya eski simülatör ortamları (xcrun simctl delete unavailable)",
+                riskLevel: .low,
+                categoryType: .macos,
+                action: .simctlUnavailable
+            ),
+            CleanTarget(
+                path: home.appendingPathComponent("Library/Developer/CoreSimulator/Caches"),
+                name: "Xcode Simülatör Önbellekleri",
+                description: "Simülatörlerin geçici indirme ve runtime önbellekleri",
+                riskLevel: .low,
+                categoryType: .macos
+            ),
+            CleanTarget(
                 path: home.appendingPathComponent("Library/Caches/CocoaPods"),
                 name: "CocoaPods cache",
                 description: "CocoaPods pod indirme cache'i",
@@ -39,10 +54,11 @@ struct MacOSCategory: CleanCategory {
             ),
             CleanTarget(
                 path: home.appendingPathComponent("Library/Caches/Homebrew"),
-                name: "Homebrew cache",
-                description: "Homebrew paket indirme ve eski sürüm cache'i",
+                name: "Homebrew cache ve eski sürümler",
+                description: "Homebrew paket indirme ve eski sürüm dosyaları",
                 riskLevel: .low,
-                categoryType: .macos
+                categoryType: .macos,
+                action: .brewCleanup
             ),
             CleanTarget(
                 path: home.appendingPathComponent(".android/avd"),
@@ -74,8 +90,8 @@ struct MacOSCategory: CleanCategory {
             ),
             CleanTarget(
                 path: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices"),
-                name: "Xcode Simülatör Cihazları",
-                description: "Simülatörlerin sanal cihaz verileri ve kurulu test uygulamaları — sıfırlanacaktır!",
+                name: "Tüm Xcode Simülatör Cihazları",
+                description: "Tüm simülatörlerin sanal cihaz verileri ve kurulu test uygulamaları — sıfırlanır!",
                 riskLevel: .high,
                 categoryType: .macos
             )

@@ -6,6 +6,11 @@ actor FileSizeService {
 
     /// Tek bir dizinin toplam boyutunu hesapla (byte)
     static func directorySize(at url: URL) async -> Int64 {
+        computeSize(at: url)
+    }
+
+    /// Senkron enumerator döngüsü (async bağlamda makeIterator kullanılamadığı için ayrıldı)
+    private static func computeSize(at url: URL) -> Int64 {
         guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
 
         let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey]

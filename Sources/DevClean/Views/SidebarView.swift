@@ -20,6 +20,9 @@ struct SidebarView: View {
                     Label("Uygulama Temizliği", systemImage: "app.badge")
                         .tag(SidebarItem.uninstaller)
 
+                    Label("Sistem Artıkları", systemImage: "archivebox")
+                        .tag(SidebarItem.systemJunk)
+
                     Label("Geçmiş", systemImage: "clock.arrow.circlepath")
                         .tag(SidebarItem.history)
                 }
@@ -34,8 +37,7 @@ struct SidebarView: View {
                                     .lineLimit(1)
                                     .foregroundStyle(isSelected ? .white : .primary)
                             } icon: {
-                                Image(systemName: type.icon)
-                                    .foregroundStyle(isSelected ? .white : ColorPalette.color(for: type))
+                                CategoryIcon(type: type, size: 15, color: isSelected ? .white : nil)
                             }
 
                             Spacer()
@@ -45,13 +47,8 @@ struct SidebarView: View {
                                 Text(ByteFormatter.formatShort(result.totalSize))
                                     .font(.caption2)
                                     .fontWeight(.medium)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        Capsule()
-                                            .fill(isSelected ? Color.white.opacity(0.3) : ColorPalette.color(for: type).opacity(0.15))
-                                    )
-                                    .foregroundStyle(isSelected ? .white : ColorPalette.color(for: type))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.secondary)
                             }
                         }
                         .tag(SidebarItem.category(type))

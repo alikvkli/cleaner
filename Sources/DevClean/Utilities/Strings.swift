@@ -35,7 +35,7 @@ enum Strings {
     // MARK: - Temizleme
     static let cleanConfirmTitle = "Temizleme Onayı"
     static let cleanConfirmMessage = "Seçilen dosyalar kalıcı olarak silinecek. Bu işlem geri alınamaz."
-    static let cleanHighRiskWarning = "Aşağıdaki yüksek riskli öğeleri silmek için ayrıca onaylayın:"
+    static let cleanHighRiskWarning = "Bu öğelerde silinen veriler geri getirilemeyebilir. Devam etmek için onaylayın:"
     static let cancel = "İptal"
     static let confirmClean = "Temizle"
     static let cleaning = "Temizleniyor..."
@@ -63,6 +63,14 @@ enum Strings {
             return "Gem cache, bundler cache ve vendor/bundle dizinleri"
         case .docker:
             return "Kullanılmayan image'lar, durmuş container'lar ve build cache"
+        case .rust:
+            return "Cargo registry, git cache ve proje target dizinleri"
+        case .go:
+            return "Go modül cache'i ve build cache"
+        case .dotnet:
+            return "NuGet paketleri ve proje bin/obj dizinleri"
+        case .swift:
+            return "SwiftPM cache, proje .build ve Pods dizinleri"
         case .macos:
             return "Xcode DerivedData, CocoaPods cache, Homebrew cache ve daha fazlası"
         }

@@ -32,3 +32,13 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: NO
+
+schemes:
+  DevClean:
+    build:
+      targets:
+        DevClean: all
+    run:
+      config: Debug
+    archive:
+      config: Release

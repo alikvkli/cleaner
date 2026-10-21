@@ -7,17 +7,28 @@ enum RiskLevel: String, Codable, CaseIterable {
     case medium = "medium"
     case high = "high"
 
+    /// Kullanıcıya gösterilen kısa ifade: "risk" yerine temizlemenin sonucunu anlatır
     var label: String {
         switch self {
-        case .low: return "Düşük Risk"
-        case .medium: return "Orta Risk"
-        case .high: return "Yüksek Risk"
+        case .low: return "Otomatik yeniden oluşur"
+        case .medium: return "Yeniden indirilecek"
+        case .high: return "Veri kaybı olabilir"
         }
     }
 
+    /// Detay ekranında gösterilen açıklama cümlesi
+    var explanation: String {
+        switch self {
+        case .low: return "Güvenle silinebilir; gerektiğinde uygulamalar kendiliğinden yeniden oluşturur."
+        case .medium: return "Silinebilir, ancak bir sonraki kullanımda yeniden indirilir veya derlenir; ilk açılış yavaş olabilir."
+        case .high: return "Silinen veriler geri getirilemez. Ne sildiğinden emin değilsen seçme."
+        }
+    }
+
+    /// Sakin, anlamlı renkler (kırmızı yerine uyarı için turuncu tonları)
     var color: Color {
         switch self {
-        case .low: return .green
+        case .low: return .secondary
         case .medium: return .orange
         case .high: return .red
         }
@@ -25,9 +36,9 @@ enum RiskLevel: String, Codable, CaseIterable {
 
     var icon: String {
         switch self {
-        case .low: return "checkmark.shield.fill"
-        case .medium: return "exclamationmark.triangle.fill"
-        case .high: return "xmark.shield.fill"
+        case .low: return "arrow.triangle.2.circlepath"
+        case .medium: return "arrow.down.circle"
+        case .high: return "exclamationmark.triangle.fill"
         }
     }
 }
@@ -42,6 +53,10 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
     case python = "python"
     case ruby = "ruby"
     case docker = "docker"
+    case rust = "rust"
+    case go = "go"
+    case dotnet = "dotnet"
+    case swift = "swift"
     case macos = "macos"
 
     var id: String { rawValue }
@@ -55,6 +70,10 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
         case .python: return "Python"
         case .ruby: return "Ruby"
         case .docker: return "Docker"
+        case .rust: return "Rust / Cargo"
+        case .go: return "Go"
+        case .dotnet: return ".NET / NuGet"
+        case .swift: return "Swift / CocoaPods"
         case .macos: return "macOS / Xcode"
         }
     }
@@ -68,6 +87,10 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
         case .python: return "curlybraces"
         case .ruby: return "diamond.fill"
         case .docker: return "square.stack.3d.down.right.fill"
+        case .rust: return "gearshape.2"
+        case .go: return "g.circle"
+        case .dotnet: return "dot.circle"
+        case .swift: return "swift"
         case .macos: return "apple.logo"
         }
     }

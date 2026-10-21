@@ -1,24 +1,19 @@
 import SwiftUI
 
-// MARK: - Risk Badge Bileşeni
+// MARK: - Temizleme Sonucu Etiketi
+// Düşük riskli öğelerde gürültü yaratmamak için etiket gösterilmez;
+// yalnızca kullanıcının dikkat etmesi gereken durumlar işaretlenir.
 
 struct RiskBadgeView: View {
     let level: RiskLevel
+    var showLow = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: level.icon)
-                .font(.caption2)
-
-            Text(level.label)
+        if level != .low || showLow {
+            Label(level.label, systemImage: level.icon)
                 .font(.caption2.weight(.medium))
+                .foregroundStyle(level.color)
+                .help(level.explanation)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(
-            Capsule()
-                .fill(level.color.opacity(0.15))
-        )
-        .foregroundStyle(level.color)
     }
 }
