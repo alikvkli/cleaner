@@ -15,7 +15,7 @@ struct ScanResult: Identifiable {
     }
 
     var selectedSize: Int64 {
-        let fixedSize = targets.filter(\.isSelected).reduce(0) { $0 + $1.size }
+        let fixedSize = targets.filter { $0.isSelected && !$0.isManual }.reduce(0) { $0 + $1.size }
         let scannedSize = scannedTargets.filter(\.isSelected).reduce(0) { $0 + $1.size }
         return fixedSize + scannedSize
     }

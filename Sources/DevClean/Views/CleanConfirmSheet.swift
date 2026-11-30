@@ -76,15 +76,24 @@ struct CleanConfirmSheet: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.red)
 
-                    ForEach(highRiskTargets) { target in
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(.red)
-                                .font(.caption)
-                            Text("\(target.name) (\(ByteFormatter.format(target.size)))")
-                                .font(.caption)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(trackedTargets) { item in
+                                Text("Git'te kayıtlı: \(item.parentProject)/\(item.patternName)").font(.caption)
+                            }
+                            ForEach(highRiskTargets) { target in
+                                HStack(spacing: 8) {
+                                    Image(systemName: "exclamationmark.circle.fill")
+                                        .foregroundStyle(.red)
+                                        .font(.caption)
+                                    Text("\(target.name) (\(ByteFormatter.format(target.size)))")
+                                        .font(.caption)
+                                }
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(maxHeight: 140)
 
                     Toggle(isOn: $confirmHighRisk) {
                         Text("Bu verilerin kaybolabileceğini biliyorum")
@@ -152,8 +161,12 @@ struct CleanConfirmSheet: View {
         }
     }
 
+    private var trackedTargets: [ScannedTarget] {
+        categoriesToDisplay.flatMap(\.scannedTargets).filter { $0.isSelected && $0.isTrackedByGit }
+    }
+
     private var hasHighRiskTargets: Bool {
-        !highRiskTargets.isEmpty
+        !highRiskTargets.isEmpty || !trackedTargets.isEmpty
     }
 
     private var highRiskTargets: [CleanTarget] {
@@ -165,6 +178,6 @@ struct CleanConfirmSheet: View {
         }
         return results
             .flatMap(\.targets)
-            .filter { $0.isSelected && $0.riskLevel == .high && $0.exists && $0.size > 0 }
+            .filter { $0.isSelected && $0.riskLevel == .high && !$0.isManual && $0.exists && $0.size > 0 }
     }
 }

@@ -10,20 +10,6 @@ struct GradleCategory: CleanCategory {
 
         return [
             CleanTarget(
-                path: home.appendingPathComponent(".gradle/caches"),
-                name: "Gradle caches",
-                description: "Gradle bağımlılık ve build cache'i — yeniden indirilebilir",
-                riskLevel: .medium,
-                categoryType: .gradle
-            ),
-            CleanTarget(
-                path: home.appendingPathComponent(".gradle/wrapper/dists"),
-                name: "Gradle wrapper dağıtımları",
-                description: "İndirilen Gradle wrapper sürümleri",
-                riskLevel: .low,
-                categoryType: .gradle
-            ),
-            CleanTarget(
                 path: home.appendingPathComponent(".m2/repository"),
                 name: "Maven repository",
                 description: "Maven yerel bağımlılık deposu",
@@ -55,8 +41,26 @@ struct GradleCategory: CleanCategory {
             ),
             ScanPattern(
                 directoryName: ".gradle",
-                markerFile: "build.gradle",
+                markerFile: "build.gradle|build.gradle.kts|settings.gradle|settings.gradle.kts",
                 description: "Proje düzeyinde Gradle cache",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".cxx",
+                markerFile: "build.gradle|build.gradle.kts",
+                description: "Android native derleme çıktıları",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".kotlin",
+                markerFile: "build.gradle|build.gradle.kts",
+                description: "Kotlin derleyici oturumları",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: "build",
+                markerFile: "settings.gradle|settings.gradle.kts",
+                description: "Gradle kök build çıktıları",
                 riskLevel: .low
             )
         ]

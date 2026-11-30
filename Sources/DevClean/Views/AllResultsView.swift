@@ -107,14 +107,16 @@ struct AllResultsView: View {
             if isOpen {
                 Divider().opacity(0.5)
                 VStack(spacing: 0) {
-                    ForEach(result.targets.filter { $0.exists && $0.size > 0 }) { target in
+                    ForEach(result.targets.filter { $0.exists && $0.size > 0 }.sorted { $0.size > $1.size }) { target in
                         itemRow(
                             title: target.name,
-                            subtitle: target.path.path,
+                            subtitle: "\(target.description) — \(target.path.path)",
                             size: target.size,
                             isSelected: target.isSelected,
                             icon: "shippingbox",
-                            risk: target.riskLevel,
+                            risk: target.isManual ? nil : target.riskLevel,
+                            lastUsedText: target.isManual ? "Ayarlarda Kaldır" : nil,
+                            isManual: target.isManual,
                             color: color
                         ) { viewModel.toggleTarget(target.id, in: type) }
                     }
@@ -125,7 +127,7 @@ struct AllResultsView: View {
                             size: scanned.size,
                             isSelected: scanned.isSelected,
                             icon: "folder",
-                            risk: nil,
+                            risk: scanned.isTrackedByGit ? .high : nil,
                             lastUsedText: scanned.lastUsedDescription,
                             color: color
                         ) { viewModel.toggleScannedTarget(scanned.id, in: type) }
@@ -143,11 +145,11 @@ struct AllResultsView: View {
 
     private func itemRow(
         title: String, subtitle: String, size: Int64, isSelected: Bool,
-        icon: String, risk: RiskLevel?, lastUsedText: String? = nil, color: Color, toggle: @escaping () -> Void
+        icon: String, risk: RiskLevel?, lastUsedText: String? = nil, isManual: Bool = false, color: Color, toggle: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 12) {
             Button(action: toggle) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                Image(systemName: isManual ? "arrow.up.forward.app" : isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(isSelected ? color : .secondary)
             }
@@ -190,8 +192,8 @@ struct AllResultsView: View {
 
     /// Kategori seçim durumu: hepsi / bir kısmı / hiçbiri
     private func selectionState(_ result: ScanResult) -> (all: Bool, none: Bool) {
-        let flags = result.targets.filter { $0.exists && $0.size > 0 }.map(\.isSelected)
-            + result.scannedTargets.map(\.isSelected)
+        let flags = result.targets.filter { $0.exists && $0.size > 0 && ($0.riskLevel != .high || $0.isSelected) }.map(\.isSelected)
+            + result.scannedTargets.filter { !$0.isTrackedByGit || $0.isSelected }.map(\.isSelected)
         return (flags.allSatisfy { $0 }, !flags.contains(true))
     }
 

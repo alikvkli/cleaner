@@ -50,14 +50,38 @@ struct NodeCategory: CleanCategory {
             ),
             ScanPattern(
                 directoryName: ".next",
-                markerFile: "next.config.js",
+                markerFile: "next.config.js|next.config.mjs|next.config.ts",
                 description: "Next.js build çıktıları",
                 riskLevel: .low
             ),
             ScanPattern(
                 directoryName: ".nuxt",
-                markerFile: "nuxt.config.ts",
+                markerFile: "nuxt.config.ts|nuxt.config.js",
                 description: "Nuxt.js build çıktıları",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".turbo",
+                markerFile: "package.json",
+                description: "Turborepo cache",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".parcel-cache",
+                markerFile: "package.json",
+                description: "Parcel cache",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".svelte-kit",
+                markerFile: "package.json",
+                description: "SvelteKit çıktıları",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".angular/cache",
+                markerFile: "angular.json",
+                description: "Angular cache",
                 riskLevel: .low
             )
         ]

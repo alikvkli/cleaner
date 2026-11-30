@@ -17,26 +17,11 @@ struct MacOSCategory: CleanCategory {
                 categoryType: .macos
             ),
             CleanTarget(
-                path: home.appendingPathComponent("Library/Developer/Xcode/Archives"),
-                name: "Xcode Archives",
-                description: "Eski uygulama arşivleri — App Store gönderimlerini içerebilir",
-                riskLevel: .medium,
-                categoryType: .macos
-            ),
-            CleanTarget(
                 path: home.appendingPathComponent("Library/Developer/Xcode/iOS DeviceSupport"),
                 name: "iOS DeviceSupport",
                 description: "Bağlanan iOS cihazları için debug sembol dosyaları",
                 riskLevel: .medium,
                 categoryType: .macos
-            ),
-            CleanTarget(
-                path: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices"),
-                name: "Xcode Kullanılmayan Simülatörler",
-                description: "Desteklenmeyen veya eski simülatör ortamları (xcrun simctl delete unavailable)",
-                riskLevel: .low,
-                categoryType: .macos,
-                action: .simctlUnavailable
             ),
             CleanTarget(
                 path: home.appendingPathComponent("Library/Developer/CoreSimulator/Caches"),
@@ -77,21 +62,7 @@ struct MacOSCategory: CleanCategory {
             CleanTarget(
                 path: home.appendingPathComponent(".Trash"),
                 name: "Çöp kutusu",
-                description: "macOS çöp kutusundaki dosyalar",
-                riskLevel: .low,
-                categoryType: .macos
-            ),
-            CleanTarget(
-                path: home.appendingPathComponent("Library/Caches"),
-                name: "Uygulama Önbellekleri (Caches)",
-                description: "Sistem ve uygulamaların geçici önbellek dosyaları (ilk açılışı yavaşlatabilir)",
-                riskLevel: .medium,
-                categoryType: .macos
-            ),
-            CleanTarget(
-                path: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices"),
-                name: "Tüm Xcode Simülatör Cihazları",
-                description: "Tüm simülatörlerin sanal cihaz verileri ve kurulu test uygulamaları — sıfırlanır!",
+                description: "macOS çöp kutusundaki dosyalar — kalıcı silinir",
                 riskLevel: .high,
                 categoryType: .macos
             )

@@ -10,8 +10,15 @@ struct FlutterCategory: CleanCategory {
 
         return [
             CleanTarget(
-                path: home.appendingPathComponent(".pub-cache"),
+                path: home.appendingPathComponent(".pub-cache/hosted"),
                 name: "Pub cache",
+                description: "Dart/Flutter pub paket cache'i",
+                riskLevel: .low,
+                categoryType: .flutter
+            ),
+            CleanTarget(
+                path: home.appendingPathComponent(".pub-cache/git"),
+                name: "Pub git cache",
                 description: "Dart/Flutter pub paket cache'i",
                 riskLevel: .low,
                 categoryType: .flutter

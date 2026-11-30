@@ -4,7 +4,7 @@ import Foundation
 
 actor ScannerService {
     private let fileManager = FileManager.default
-    private let maxDepth = 6  // Maksimum tarama derinliği
+    private let maxDepth = 10  // Maksimum tarama derinliği
 
     // İç içe node_modules, .git vb. atlanacak dizinler
     private let skipDirectories: Set<String> = [
@@ -36,23 +36,30 @@ actor ScannerService {
             var totalSize: Int64 = 0
 
             for var target in category.fixedTargets {
-                // Docker hedefleri özel işlenir
-                if category.type == .docker {
-                    let dockerSizes = await ShellService.dockerSystemDf()
-                    target.exists = !dockerSizes.isEmpty
-                    target.size = dockerSizes[dockerKeyForTarget(target.name)] ?? 0
-                    target.isSelected = target.defaultSelected
-                } else {
-                    target.exists = FileSizeService.exists(at: target.path)
-                    if target.exists {
-                        target.size = await FileSizeService.directorySize(at: target.path)
-                    }
-                    target.isSelected = target.defaultSelected
+                target.exists = FileSizeService.exists(at: target.path) && !FileSizeService.isSymlink(target.path)
+                if target.exists {
+                    target.size = await FileSizeService.directorySize(at: target.path)
                 }
+                target.isSelected = target.defaultSelected
                 totalSize += target.size
                 targets.append(target)
                 if target.exists && target.size > 0 {
                     progress(.foundTarget(target))
+                }
+            }
+
+            for target in await DeepScanService.targets(for: category.type) {
+                totalSize += target.size
+                targets.append(target)
+                progress(.foundTarget(target))
+            }
+
+            if category.type == .macos {
+                let all = resultsMap.values.flatMap(\.targets) + targets
+                let running = await DockerService.status() == .running
+                for target in await UserChoiceScan.targets(covered: all, dockerRunning: running) {
+                    if !target.isManual { totalSize += target.size } // silinemeyen alan "temizlenebilir" sayılmaz
+                    targets.append(target)
                 }
             }
 
@@ -132,7 +139,7 @@ actor ScannerService {
             contents = try fileManager.contentsOfDirectory(
                 at: url,
                 includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                options: []
             )
         } catch {
             return
@@ -144,31 +151,21 @@ actor ScannerService {
 
             let name = item.lastPathComponent
 
-            // Eşleşen bir kural var mı kontrol et
+            if name == "Library", depth == 0 { continue }
+
+            // Eşleşen bir kural var mı kontrol et ("vendor/bundle" gibi iki parçalı adlar dahil)
+            var parentURL = item.deletingLastPathComponent()
             var matchedRule: PatternMatchRule? = nil
-            let parentURL = item.deletingLastPathComponent()
             for rule in rules {
-                if name == rule.directoryName {
-                    if let marker = rule.markerFile {
-                        if marker.hasPrefix("*.") {
-                            let ext = String(marker.dropFirst(2)).lowercased()
-                            let siblings = (try? fileManager.contentsOfDirectory(at: parentURL, includingPropertiesForKeys: nil)) ?? []
-                            if siblings.contains(where: { $0.pathExtension.lowercased() == ext }) {
-                                matchedRule = rule
-                                break
-                            }
-                        } else {
-                            let markerPath = parentURL.appendingPathComponent(marker)
-                            if fileManager.fileExists(atPath: markerPath.path) {
-                                matchedRule = rule
-                                break
-                            }
-                        }
-                    } else {
-                        matchedRule = rule
-                        break
-                    }
-                }
+                let parts = rule.directoryName.split(separator: "/")
+                guard let last = parts.last, name == last else { continue }
+                var base = item
+                for _ in parts { base.deleteLastPathComponent() }
+                guard base.appendingPathComponent(rule.directoryName).path == item.path,
+                      hasMarker(rule.markerFile, parent: base, item: item) else { continue }
+                matchedRule = rule
+                parentURL = base
+                break
             }
 
             // Eşleşme bulunduysa boyutu hesapla ve listeye ekle
@@ -177,12 +174,15 @@ actor ScannerService {
                 if size > 0 {
                     let parentName = parentURL.lastPathComponent
                     let lastUsed = detectProjectLastUsedDate(at: parentURL)
+                    // Git'teki bir dizin kaynak kod olabilir: listelenir ama seçili gelmez
+                    let tracked = name == "__pycache__" ? false : await isTrackedByGit(item)
                     let scanned = ScannedTarget(
                         path: item,
                         size: size,
                         parentProject: parentName,
                         patternName: rule.directoryName,
-                        isSelected: true,
+                        isSelected: !tracked,
+                        isTrackedByGit: tracked,
                         lastUsed: lastUsed
                     )
 
@@ -197,9 +197,11 @@ actor ScannerService {
             }
 
             // Atlanacak dizinleri kontrol et
-            if skipDirectories.contains(name) {
+            if skipDirectories.contains(name) || packageExtensions.contains(item.pathExtension.lowercased()) {
                 continue
             }
+            // Ev dizinindeki gizli klasörler araçlara aittir; proje içindekilere girilir
+            if depth == 0 && (name.hasPrefix(".") || name == "go") { continue }
 
             // Alt dizinlere devam et
             await scanDirectoryRecursively(
@@ -214,12 +216,34 @@ actor ScannerService {
 
     // MARK: - Yardımcılar
 
-    private func dockerKeyForTarget(_ name: String) -> String {
-        if name.contains("image") { return "Images" }
-        if name.contains("build") { return "Build Cache" }
-        if name.contains("container") { return "Containers" }
-        if name.contains("volume") { return "Local Volumes" }
-        return ""
+    private let packageExtensions: Set<String> = ["app", "photoslibrary", "photolibrary", "framework", "xcarchive", "bundle"]
+
+    /// Marker: "a|b|*.ext" → üst dizinde herhangi biri; "./x" → dizinin kendi içinde
+    private func hasMarker(_ marker: String?, parent: URL, item: URL) -> Bool {
+        guard let marker else { return true }
+        return marker.split(separator: "|").contains { m in
+            if m.hasPrefix("./") { return fileManager.fileExists(atPath: item.appendingPathComponent(String(m.dropFirst(2))).path) }
+            if m.hasPrefix("*.") {
+                let siblings = (try? fileManager.contentsOfDirectory(atPath: parent.path)) ?? []
+                return siblings.contains { $0.lowercased().hasSuffix(m.dropFirst().lowercased()) }
+            }
+            return fileManager.fileExists(atPath: parent.appendingPathComponent(String(m)).path)
+        }
+    }
+
+    private func isTrackedByGit(_ url: URL) async -> Bool {
+        // Depo yoksa git çalıştırmaya gerek yok
+        var dir = url.deletingLastPathComponent()
+        while !fileManager.fileExists(atPath: dir.appendingPathComponent(".git").path) {
+            if dir.path == "/" || dir.path == NSHomeDirectory() { return false }
+            dir.deleteLastPathComponent()
+        }
+        let result = try? await ShellService.run("git", arguments: [
+            "-c", "core.fsmonitor=false", "-C", url.deletingLastPathComponent().path, "ls-files", "--", url.lastPathComponent
+        ], timeout: 20)
+        // git yanıt veremezse güvenli tarafta kal
+        guard let result, result.exitCode == 0 else { return true }
+        return !result.output.isEmpty
     }
 
     /// Projedeki son geliştirici etkinliğini tespit et (Git, lock dosyaları, manifest dosyaları)

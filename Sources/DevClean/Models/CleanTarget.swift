@@ -5,8 +5,31 @@ import Foundation
 
 enum CleanAction: Hashable {
     case deleteFiles          // Dizini sil
-    case simctlUnavailable    // xcrun simctl delete unavailable
+    case deleteItem           // Derin taramada bulunan tek öğeyi sil
+    case deleteContents       // Öğenin içini boşalt, klasörü bırak
+    case simctlData(udid: String) // Kapalı simülatörün yeniden üretilebilir verisini boşalt
+    case trashItem            // Çöp Kutusu'na taşı (geri alınabilir)
+    case admin(AdminTask)     // Yönetici parolası gerekir
+    case manual(String)       // Uygulama silemez; ilgili ayarı açar
+    case simctlDevice(String)
+    case simctlRuntime(String)
+    case dockerContainer(String)
+    case dockerImage(refs: [String])
+    case dockerVolume(String)
+    case dockerBuildCache
     case brewCleanup          // brew cleanup -s --prune=all
+
+    /// Container'lar image'lardan, simülatörler runtime'lardan önce silinmeli
+    var order: Int {
+        switch self {
+        case .simctlData: return -1 // cihazın kendisinden önce
+        case .dockerContainer, .simctlDevice: return 0
+        case .dockerImage, .dockerVolume, .simctlRuntime: return 1
+        case .trashItem: return 4 // çöp boşaltma ve alt öğelerden sonra
+        case .admin: return 3
+        default: return 2
+        }
+    }
 }
 
 // MARK: - Temizleme Hedefi
@@ -24,6 +47,11 @@ struct CleanTarget: Identifiable, Hashable {
     var itemCount: Int = 0         // Bulunan öğe sayısı (proje taramada)
     var action: CleanAction = .deleteFiles
 
+    var isManual: Bool {
+        if case .manual = action { return true }
+        return false
+    }
+
     // Yüksek riskli hedefler varsayılan olarak seçili değil
     var defaultSelected: Bool {
         riskLevel != .high
@@ -39,6 +67,7 @@ struct ScannedTarget: Identifiable, Hashable {
     let parentProject: String     // Üst proje adı
     let patternName: String       // Hangi pattern ile bulundu
     var isSelected: Bool = true   // Kullanıcı tarafından seçili mi
+    var isTrackedByGit = false    // Çöp Kutusu'na taşınır, toplu seçime girmez
     var lastUsed: Date? = nil     // Projedeki son etkinlik (git/lock/manifest dosyalarından)
 
     static let staleAfter: TimeInterval = 90 * 24 * 3600

@@ -10,100 +10,71 @@ enum ShellService {
         let exitCode: Int32
     }
 
-    /// Shell komutu çalıştır ve sonucu döndür
-    static func run(_ command: String, arguments: [String] = []) async throws -> ShellResult {
-        let process = Process()
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
+    struct ShellError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
 
+    /// Finder'dan açılan uygulamalar yalnızca /usr/bin:/bin:/usr/sbin:/sbin PATH'ini alır;
+    /// docker, brew, vb. bulunabilsin diye bilinen dizinler eklenir.
+    private static let environment: [String: String] = {
+        var env = ProcessInfo.processInfo.environment
+        let home = NSHomeDirectory()
+        let extra = ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.docker/bin", "\(home)/.orbstack/bin",
+                     "/Applications/Docker.app/Contents/Resources/bin", "/opt/local/bin"]
+        env["PATH"] = (extra + [env["PATH"] ?? "", "/usr/bin:/bin:/usr/sbin:/sbin"]).joined(separator: ":")
+        return env
+    }()
+
+    /// Komutu çalıştırır. Çıktı dosyaya yazılır: pipe tamponu dolup komutun kilitlenmesi mümkün olmaz.
+    static func run(_ command: String, arguments: [String] = [], timeout: TimeInterval = 60) async throws -> ShellResult {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("devclean-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let outURL = dir.appendingPathComponent("out"), errURL = dir.appendingPathComponent("err")
+        fm.createFile(atPath: outURL.path, contents: nil)
+        fm.createFile(atPath: errURL.path, contents: nil)
+        let out = try FileHandle(forWritingTo: outURL), err = try FileHandle(forWritingTo: errURL)
+        defer { try? out.close(); try? err.close() }
+
+        let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [command] + arguments
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = out
+        process.standardError = err
         try process.run()
-        process.waitUntilExit()
 
-        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-
-        return ShellResult(
-            output: String(data: outputData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-            error: String(data: errorData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-            exitCode: process.terminationStatus
-        )
-    }
-
-    // MARK: - Docker Komutları
-
-    /// Docker sistem disk kullanımını al
-    static func dockerSystemDf() async -> [String: Int64] {
-        var result: [String: Int64] = [:]
-
-        guard let shellResult = try? await run("docker", arguments: ["system", "df", "--format", "{{.Type}}\t{{.Size}}\t{{.Reclaimable}}"]),
-              shellResult.exitCode == 0 else {
-            return result
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning {
+            if Date() > deadline {
+                process.terminate()
+                throw ShellError(message: "\(command) zaman aşımına uğradı")
+            }
+            try await Task.sleep(for: .milliseconds(30))
         }
 
-        for line in shellResult.output.components(separatedBy: "\n") {
-            let parts = line.components(separatedBy: "\t")
-            guard parts.count >= 3 else { continue }
-            let typeName = parts[0]
-            let reclaimable = parseDockerSize(parts[2])
-            result[typeName] = reclaimable
+        func text(_ url: URL) -> String {
+            String(decoding: (try? Data(contentsOf: url)) ?? Data(), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
         }
-
-        return result
+        return ShellResult(output: text(outURL), error: text(errURL), exitCode: process.terminationStatus)
     }
 
-    /// Docker prune komutu çalıştır
-    static func dockerPrune(type: String) async throws -> Int64 {
-        let arguments: [String]
-        switch type {
-        case "images":
-            arguments = ["image", "prune", "-a", "-f"]
-        case "containers":
-            arguments = ["container", "prune", "-f"]
-        case "volumes":
-            arguments = ["volume", "prune", "-f"]
-        case "builder":
-            arguments = ["builder", "prune", "-a", "-f"]
-        default:
-            arguments = ["system", "prune", "-f"]
+    /// Sıfırdan farklı çıkış kodunu hata sayar.
+    @discardableResult
+    static func runChecked(_ command: String, _ arguments: [String], timeout: TimeInterval = 900) async throws -> String {
+        let result = try await run(command, arguments: arguments, timeout: timeout)
+        guard result.exitCode == 0 else {
+            throw ShellError(message: result.error.isEmpty ? "\(command) hata kodu: \(result.exitCode)" : result.error)
         }
-
-        let result = try await run("docker", arguments: arguments)
-        // Docker prune çıktısından kazanılan alanı parse et
-        return parseDockerReclaimedSpace(result.output)
+        return result.output
     }
 
-    // MARK: - Yardımcılar
-
-    private static func parseDockerSize(_ sizeStr: String) -> Int64 {
-        // "2.5GB (30%)" veya "500MB" gibi formatları parse et
-        let cleaned = sizeStr
-            .replacingOccurrences(of: "(", with: " ")
-            .components(separatedBy: " ")
-            .first ?? sizeStr
-
-        let number = cleaned.replacingOccurrences(of: "[^0-9.]", with: "", options: .regularExpression)
-        guard let value = Double(number) else { return 0 }
-
-        if cleaned.hasSuffix("TB") { return Int64(value * 1_099_511_627_776) }
-        if cleaned.hasSuffix("GB") { return Int64(value * 1_073_741_824) }
-        if cleaned.hasSuffix("MB") { return Int64(value * 1_048_576) }
-        if cleaned.hasSuffix("kB") || cleaned.hasSuffix("KB") { return Int64(value * 1024) }
-        if cleaned.hasSuffix("B") { return Int64(value) }
-
-        return 0
-    }
-
-    private static func parseDockerReclaimedSpace(_ output: String) -> Int64 {
-        // "Total reclaimed space: 2.5GB" gibi formatı parse et
-        guard let range = output.range(of: "reclaimed space:"),
-              let sizePart = output[range.upperBound...].trimmingCharacters(in: .whitespaces).components(separatedBy: "\n").first else {
-            return 0
-        }
-        return parseDockerSize(sizePart)
+    static func json(_ command: String, _ arguments: [String]) async -> [String: Any]? {
+        guard let text = try? await runChecked(command, arguments, timeout: 120) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
     }
 }

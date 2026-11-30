@@ -224,7 +224,7 @@ final class SystemJunkService: @unchecked Sendable {
                 name: "Time Machine Yerel Snapshot (\(trimmed))",
                 detail: "Harici disk takılı değilken tutulan yerel APFS yedeği",
                 path: snapshotURL,
-                size: 1024 * 1024 * 512, // 512 MB nominal
+                size: 0, // macOS snapshot boyutunu bildirmez; uydurma değer gösterilmez
                 isSelected: false // Kullanıcı bilinçli olarak seçmeli
             ))
         }
@@ -302,7 +302,7 @@ final class SystemJunkService: @unchecked Sendable {
                 failed += 1
             }
         }
-        return failed < entries.count || entries.isEmpty
+        return failed == 0
     }
 
     /// Yalnızca bilinen ve güvenli klasörlerin doğrudan hedefleri silinebilir.
@@ -324,7 +324,7 @@ final class SystemJunkService: @unchecked Sendable {
 
         case .browsers:
             let cachesPath = library.appendingPathComponent("Caches").standardized.path
-            return item.path.standardized.path.hasPrefix(cachesPath)
+            return item.path.standardized.path.hasPrefix(cachesPath + "/")
 
         case .mailDownloads:
             let allowedFolders = [

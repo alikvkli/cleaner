@@ -73,6 +73,31 @@ final class DashboardViewModel {
     var cleanProgressCurrent = 0
     var cleanProgressTotal = 0
     var cleanedSize: Int64 = 0
+    var cleanFailures: [CleanFailure] = []
+
+    // Ortam durumu
+    var dockerStatus: DockerStatus = .notInstalled
+    var hasFullDiskAccess = true
+    var isStartingDocker = false
+    var dockerStartFailed = false
+
+    func startDockerAndScan() {
+        isStartingDocker = true
+        dockerStartFailed = false
+        Task {
+            let ok = await DockerService.start()
+            isStartingDocker = false
+            dockerStartFailed = !ok
+            if ok { startScan() }
+        }
+    }
+
+    /// Hata listesi gösterilirken kullanıcı "Tamam"a bastığında
+    func dismissCleanReport() {
+        cleanFailures = []
+        showCleaningProgress = false
+        startScan()
+    }
 
     // MARK: - Computed
     var totalCleanableSize: Int64 {
@@ -130,6 +155,8 @@ final class DashboardViewModel {
                 try? await Task.sleep(for: .milliseconds(Int((0.8 - elapsedTime) * 1000)))
             }
 
+            self.dockerStatus = await DockerService.status()
+            self.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
             self.scanResults = results
             self.appState = .scanned
         }
@@ -180,6 +207,7 @@ final class DashboardViewModel {
     func startClean() {
         showCleanConfirm = false
         showCleaningProgress = true
+        cleanFailures = []
         appState = .cleaning
         cleanProgressCurrent = 0
         cleanedSize = 0
@@ -193,43 +221,41 @@ final class DashboardViewModel {
         }
 
         Task {
-            let freed = await cleaner.clean(results: targetsToClean) { progress in
+            let report = await cleaner.clean(results: targetsToClean) { progress in
                 Task { @MainActor in
                     self.handleCleanProgress(progress)
                 }
             }
 
-            self.appState = .cleaned(freed)
+            self.cleanedSize = report.freed
+            self.cleanFailures = report.failures
+            self.appState = .cleaned(report.freed)
+            self.cleanProgressMessage = "\(ByteFormatter.format(report.freed)) silindi.\n"
+                + (report.trashed > 0 ? "\(ByteFormatter.format(report.trashed)) Çöp Kutusu'na taşındı; çöp boşaltılınca yer açar.\n" : "")
+                + "Diskte boş alan: "
+                + "\(ByteFormatter.format(report.freeBefore)) → \(ByteFormatter.format(report.freeAfter))"
 
-            // Temizlik kaydını geçmişe ekle
-            if freed > 0 {
-                let cleanedCategories = targetsToClean.filter { $0.selectedSize > 0 }.map(\.categoryType)
-                
-                var details: [String] = []
-                for result in targetsToClean {
-                    for target in result.targets where target.isSelected && target.exists && target.size > 0 {
-                        details.append("\(target.name) (\(ByteFormatter.format(target.size))): \(target.path.path)")
-                    }
-                    for scanned in result.scannedTargets where scanned.isSelected {
-                        details.append("\(scanned.parentProject)/\(scanned.patternName) (\(ByteFormatter.format(scanned.size))): \(scanned.path.path)")
-                    }
-                }
-                
-                HistoryService.addRecord(freedSize: freed, categoryTypes: cleanedCategories, details: details)
+            // Yalnızca gerçekten silinenler geçmişe yazılır
+            if report.freed > 0 || report.trashed > 0 {
+                let cleaned = targetsToClean.filter { $0.selectedSize > 0 }.map(\.categoryType)
+                HistoryService.addRecord(freedSize: report.freed, categoryTypes: cleaned, details: report.details)
                 self.loadHistory()
             }
 
             // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
             self.categoryToClean = nil
 
-            // 2 saniye sonra progressi kapat ve yeniden tara
-            try? await Task.sleep(for: .seconds(2))
+            // Hata varsa kullanıcı görene kadar açık kalır; yoksa kapanıp yeniden taranır
+            guard report.failures.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(4))
             self.showCleaningProgress = false
             self.startScan()
         }
     }
 
     private func handleCleanProgress(_ progress: CleanProgress) {
+        // Geciken olaylar özet mesajının üzerine yazmasın
+        guard appState == .cleaning else { return }
         switch progress {
         case .started(let total):
             cleanProgressTotal = total
@@ -248,8 +274,8 @@ final class DashboardViewModel {
         case .error(_, let message):
             cleanProgressMessage = message
 
-        case .completed(let total):
-            cleanProgressMessage = Strings.cleanComplete(ByteFormatter.format(total))
+        case .completed:
+            break // Özet mesajı startClean() yazar
         }
     }
 
@@ -258,6 +284,16 @@ final class DashboardViewModel {
     func toggleTarget(_ targetId: UUID, in categoryType: CategoryType) {
         guard let resultIndex = scanResults.firstIndex(where: { $0.categoryType == categoryType }),
               let targetIndex = scanResults[resultIndex].targets.firstIndex(where: { $0.id == targetId }) else {
+            return
+        }
+        let target = scanResults[resultIndex].targets[targetIndex]
+        // Uygulamanın silemediği öğeler seçilmez, ilgili ayar açılır
+        if case .manual(let link) = target.action {
+            if link == "xcode", let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
+                NSWorkspace.shared.open(app)
+            } else if let url = URL(string: link) {
+                NSWorkspace.shared.open(url)
+            }
             return
         }
         scanResults[resultIndex].targets[targetIndex].isSelected.toggle()
@@ -274,8 +310,9 @@ final class DashboardViewModel {
     func toggleAll(in categoryType: CategoryType) {
         guard let index = scanResults.firstIndex(where: { $0.categoryType == categoryType }) else { return }
         
-        let fixedTargets = scanResults[index].targets.filter { $0.exists && $0.size > 0 }
-        let scannedTargets = scanResults[index].scannedTargets
+        // Geri getirilemeyecek veriler toplu seçime girmez; tek tek seçilmelidir
+        let fixedTargets = scanResults[index].targets.filter { $0.exists && $0.size > 0 && $0.riskLevel != .high }
+        let scannedTargets = scanResults[index].scannedTargets.filter { !$0.isTrackedByGit }
         
         let allFixedSelected = fixedTargets.allSatisfy { $0.isSelected }
         let allScannedSelected = scannedTargets.allSatisfy { $0.isSelected }
@@ -284,12 +321,12 @@ final class DashboardViewModel {
         
         for i in scanResults[index].targets.indices {
             if scanResults[index].targets[i].exists && scanResults[index].targets[i].size > 0 {
-                scanResults[index].targets[i].isSelected = !allSelected
+                scanResults[index].targets[i].isSelected = !allSelected && scanResults[index].targets[i].riskLevel != .high
             }
         }
         
         for i in scanResults[index].scannedTargets.indices {
-            scanResults[index].scannedTargets[i].isSelected = !allSelected
+            scanResults[index].scannedTargets[i].isSelected = !allSelected && !scanResults[index].scannedTargets[i].isTrackedByGit
         }
     }
 
@@ -341,6 +378,7 @@ final class DashboardViewModel {
         guard !selected.isEmpty else { return }
         
         showCleaningProgress = true
+        cleanFailures = []
         cleanProgressTotal = selected.count
         cleanProgressCurrent = 0
         cleanedSize = 0
@@ -379,7 +417,7 @@ final class DashboardViewModel {
             
             appState = .cleaned(freed)
             cleanProgressMessage = freed > 0
-                ? "Temizlik Tamamlandı! \(ByteFormatter.format(freed)) yer kazanıldı."
+                ? "\(ByteFormatter.format(freed)) Çöp Kutusu'na taşındı. Alan, çöp boşaltılınca açılır."
                 : "Hiçbir dosya silinemedi."
             
             try? await Task.sleep(for: .seconds(2))
@@ -420,6 +458,7 @@ final class DashboardViewModel {
         guard !selected.isEmpty else { return }
 
         showCleaningProgress = true
+        cleanFailures = []
         cleanProgressTotal = selected.count
         cleanProgressCurrent = 0
         cleanedSize = 0
@@ -455,8 +494,10 @@ final class DashboardViewModel {
 
             appState = .cleaned(freed)
             let failed = selected.count - deleted.count
+            let trashed = deleted.contains { $0.group.movesToTrash }
             cleanProgressMessage = failed == 0
-                ? "\(ByteFormatter.format(freed)) temizlendi."
+                ? (trashed ? "\(ByteFormatter.format(freed)) temizlendi. Çöp Kutusu'na taşınanlar, çöpü boşaltınca yer açar."
+                           : "\(ByteFormatter.format(freed)) temizlendi.")
                 : "\(failed) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) temizlendi."
 
             try? await Task.sleep(for: .seconds(2))
@@ -508,6 +549,7 @@ final class DashboardViewModel {
         guard !selectedJunks.isEmpty else { return }
         
         showCleaningProgress = true
+        cleanFailures = []
         cleanProgressTotal = selectedJunks.count
         cleanProgressCurrent = 0
         cleanedSize = 0

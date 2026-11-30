@@ -11,6 +11,9 @@ struct DashboardView: View {
                 // Üst Bölüm (Grafik ve Genel Bilgi)
                 headerSection
 
+                DiskAccessNotice(viewModel: viewModel)
+                DockerNotice(viewModel: viewModel)
+
                 // Sistem Durumu Canlı Takip Paneli
                 systemStatusWidgets
 

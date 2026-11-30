@@ -12,6 +12,8 @@ struct CategoryDetailView: View {
                 // Başlık
                 header
 
+                if categoryType == .docker { DockerNotice(viewModel: viewModel) }
+
                 if let result = viewModel.result(for: categoryType) {
                     if result.hasContent {
                         // Sabit hedefler
@@ -90,8 +92,8 @@ struct CategoryDetailView: View {
 
                 Spacer()
 
-                let allFixedSelected = result.targets.filter { $0.exists && $0.size > 0 }.allSatisfy { $0.isSelected }
-                let allScannedSelected = result.scannedTargets.allSatisfy { $0.isSelected }
+                let allFixedSelected = result.targets.filter { $0.exists && $0.size > 0 && $0.riskLevel != .high }.allSatisfy { $0.isSelected }
+                let allScannedSelected = result.scannedTargets.filter { !$0.isTrackedByGit }.allSatisfy { $0.isSelected }
                 let allSelected = allFixedSelected && (result.scannedTargets.isEmpty || allScannedSelected)
 
                 Button(allSelected ? "Seçimi Kaldır" : "Tümünü Seç") {
@@ -102,7 +104,7 @@ struct CategoryDetailView: View {
                 .font(.caption)
             }
 
-            ForEach(result.targets.filter { $0.exists && $0.size > 0 }) { target in
+            ForEach(result.targets.filter { $0.exists && $0.size > 0 }.sorted { $0.size > $1.size }) { target in
                 targetRow(target: target)
             }
         }
@@ -114,7 +116,7 @@ struct CategoryDetailView: View {
             Button(action: {
                 viewModel.toggleTarget(target.id, in: categoryType)
             }) {
-                Image(systemName: target.isSelected ? "checkmark.circle.fill" : "circle")
+                Image(systemName: target.isManual ? "arrow.up.forward.app" : target.isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(target.isSelected ? ColorPalette.color(for: categoryType) : .secondary)
             }
@@ -127,7 +129,11 @@ struct CategoryDetailView: View {
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
 
-                    RiskBadgeView(level: target.riskLevel)
+                    if target.isManual {
+                        Text("Ayarlarda Kaldır").font(.caption2.weight(.medium)).foregroundStyle(.blue)
+                    } else {
+                        RiskBadgeView(level: target.riskLevel)
+                    }
                 }
 
                 Text(target.description)
@@ -202,6 +208,8 @@ struct CategoryDetailView: View {
                     Text("\(scanned.parentProject)/\(scanned.patternName)")
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
+
+                    if scanned.isTrackedByGit { RiskBadgeView(level: .high) }
 
                     if let lastUsed = scanned.lastUsedDescription {
                         Text(lastUsed)

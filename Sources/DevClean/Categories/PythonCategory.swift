@@ -36,13 +36,13 @@ struct PythonCategory: CleanCategory {
             ),
             ScanPattern(
                 directoryName: ".venv",
-                markerFile: nil,
+                markerFile: "./pyvenv.cfg",
                 description: "Python virtual environment dizinleri",
                 riskLevel: .low
             ),
             ScanPattern(
                 directoryName: "venv",
-                markerFile: nil,
+                markerFile: "./pyvenv.cfg",
                 description: "Python virtual environment dizinleri",
                 riskLevel: .low
             ),
@@ -62,6 +62,12 @@ struct PythonCategory: CleanCategory {
                 directoryName: ".pytest_cache",
                 markerFile: nil,
                 description: "pytest cache dizinleri",
+                riskLevel: .low
+            ),
+            ScanPattern(
+                directoryName: ".ruff_cache",
+                markerFile: nil,
+                description: "ruff cache",
                 riskLevel: .low
             )
         ]

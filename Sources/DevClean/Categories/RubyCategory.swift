@@ -10,13 +10,6 @@ struct RubyCategory: CleanCategory {
 
         return [
             CleanTarget(
-                path: home.appendingPathComponent(".gem"),
-                name: "Gem cache",
-                description: "Ruby gem global cache dizini",
-                riskLevel: .medium,
-                categoryType: .ruby
-            ),
-            CleanTarget(
                 path: home.appendingPathComponent(".bundle/cache"),
                 name: "Bundler cache",
                 description: "Bundler paket indirme cache'i",

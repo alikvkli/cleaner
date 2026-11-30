@@ -34,11 +34,29 @@ struct ProgressOverlay: View {
                     Text(viewModel.cleanProgressMessage)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(6)
                         .multilineTextAlignment(.center)
                 }
 
-                if viewModel.cleanProgressTotal > 0 {
+                if !isCleaning, !viewModel.cleanFailures.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(viewModel.cleanFailures.count) öğe tamamen temizlenemedi")
+                            .font(.subheadline.weight(.semibold))
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(viewModel.cleanFailures) { failure in
+                                    Text(failure.name).font(.caption.weight(.medium))
+                                    Text(failure.message).font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 180)
+                        Button("Tamam") { viewModel.dismissCleanReport() }
+                            .buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity)
+                    }
+                } else if viewModel.cleanProgressTotal > 0 {
                     VStack(spacing: 6) {
                         ProgressView(
                             value: Double(viewModel.cleanProgressCurrent),
@@ -60,7 +78,7 @@ struct ProgressOverlay: View {
                 }
             }
             .padding(24)
-            .frame(width: 300)
+            .frame(width: viewModel.cleanFailures.isEmpty ? 320 : 440)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.1), lineWidth: 1))
             .shadow(color: .black.opacity(0.2), radius: 20, y: 8)

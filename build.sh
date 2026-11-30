@@ -24,6 +24,11 @@ xcodebuild -project "$APP_NAME.xcodeproj" -scheme "$APP_NAME" \
   -configuration Release -derivedDataPath "$BUILD_DIR" build -quiet
 
 [ -d "$APP_PATH" ] || { echo "Build başarısız: $APP_PATH yok"; exit 1; }
+# Sabit kimlikle imzala: ad-hoc imzada Tam Disk Erişimi izni her derlemede kaybolur
+SIGN_ID="${DEVCLEAN_SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}"
+if [ -n "$SIGN_ID" ]; then
+  codesign --force --sign "$SIGN_ID" "$APP_PATH" || echo "⚠ İmzalanamadı; Tam Disk Erişimi izni her kurulumda yenilenmeli"
+fi
 echo "✔ Build hazır: $APP_PATH"
 
 case "$MODE" in
