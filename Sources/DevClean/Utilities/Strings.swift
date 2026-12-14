@@ -72,7 +72,13 @@ enum Strings {
         case .swift:
             return "SwiftPM cache, proje .build ve Pods dizinleri"
         case .macos:
-            return "Xcode DerivedData, CocoaPods cache, Homebrew cache ve daha fazlası"
+            return "DerivedData, DeviceSupport, simülatörler, runtime'lar ve arşivler"
+        case .appCache:
+            return "Tarayıcı, Electron ve sandbox uygulamalarının yeniden oluşan önbellekleri"
+        case .system:
+            return "Log'lar, çöp kutusu, Homebrew, sistem günlükleri ve macOS verileri"
+        case .userData:
+            return "Uygulama veri klasörleri ve geri getirilemeyen veriler. Uygulama kaldırmak için Uygulama Temizliği'ni kullan."
         }
     }
 

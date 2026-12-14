@@ -92,11 +92,12 @@ final class DashboardViewModel {
         }
     }
 
-    /// Hata listesi gösterilirken kullanıcı "Tamam"a bastığında
+    /// Hata listesi gösterilirken kullanıcı "Tamam"a bastığında.
+    /// Sonuçlar temizlik sırasında zaten güncellendi; yeniden tarama gerekmez.
     func dismissCleanReport() {
         cleanFailures = []
         showCleaningProgress = false
-        startScan()
+        restoreAppStateAfterSideTask()
     }
 
     // MARK: - Computed
@@ -242,14 +243,55 @@ final class DashboardViewModel {
                 self.loadHistory()
             }
 
+            // Silinenler listeden çıkarılır; tüm diski baştan taramaya gerek yok
+            self.applyCleanReport(report, attempted: Set(targetsToClean.map(\.categoryType)))
+            self.refreshPerformanceStats()
+
             // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
             self.categoryToClean = nil
 
-            // Hata varsa kullanıcı görene kadar açık kalır; yoksa kapanıp yeniden taranır
+            // Hata varsa kullanıcı görene kadar açık kalır
             guard report.failures.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(2.5))
             self.showCleaningProgress = false
-            self.startScan()
+            self.restoreAppStateAfterSideTask()
+        }
+    }
+
+    /// Temizlik sonucunu mevcut tarama sonuçlarına uygular:
+    /// silinenler (ve silinen klasörlerin altında kalan satırlar) çıkarılır,
+    /// kısmen silinenlerin boyutu düşülür, başarısız olanların seçimi kaldırılır.
+    private func applyCleanReport(_ report: CleanReport, attempted: Set<CategoryType>) {
+        let removedPaths: [String] = scanResults.flatMap { result in
+            result.targets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
+                + result.scannedTargets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
+        }
+        func isUnderRemoved(_ url: URL) -> Bool {
+            removedPaths.contains { $0.count > 1 && url.path.hasPrefix($0 + "/") }
+        }
+
+        for i in scanResults.indices {
+            var result = scanResults[i]
+            result.targets.removeAll { report.cleanedIDs.contains($0.id) || isUnderRemoved($0.path) }
+            result.scannedTargets.removeAll { report.cleanedIDs.contains($0.id) || isUnderRemoved($0.path) }
+
+            for j in result.targets.indices {
+                if let freed = report.partialFreed[result.targets[j].id] {
+                    result.targets[j].size = max(0, result.targets[j].size - freed)
+                }
+                // Silinemeyenler tekrar denenmesin diye seçimden çıkar
+                if attempted.contains(result.categoryType) { result.targets[j].isSelected = false }
+            }
+            for j in result.scannedTargets.indices {
+                if let freed = report.partialFreed[result.scannedTargets[j].id] {
+                    result.scannedTargets[j].size = max(0, result.scannedTargets[j].size - freed)
+                }
+                if attempted.contains(result.categoryType) { result.scannedTargets[j].isSelected = false }
+            }
+
+            result.totalSize = result.targets.filter { !$0.isManual }.reduce(0) { $0 + $1.size }
+                + result.scannedTargets.reduce(0) { $0 + $1.size }
+            scanResults[i] = result
         }
     }
 
@@ -347,7 +389,7 @@ final class DashboardViewModel {
         performanceTimer = nil
     }
 
-    private func refreshPerformanceStats() {
+    func refreshPerformanceStats() {
         cpuUsage = performanceService.getCPULoad()
         ramStats = performanceService.getRAMStats()
         diskStats = performanceService.getDiskStats()
@@ -405,7 +447,7 @@ final class DashboardViewModel {
             if freed > 0 {
                 HistoryService.addRecord(
                     freedSize: freed,
-                    categoryTypes: [.macos],
+                    categoryTypes: [.userData],
                     details: deleted.map { "Büyük Dosya (\(ByteFormatter.format($0.size))): \($0.path.path)" }
                 )
                 loadHistory()
@@ -483,7 +525,7 @@ final class DashboardViewModel {
             if freed > 0 {
                 HistoryService.addRecord(
                     freedSize: freed,
-                    categoryTypes: [.macos],
+                    categoryTypes: [.system],
                     details: deleted.map { "Sistem Artığı (\(ByteFormatter.format($0.size))): \($0.path.path)" }
                 )
                 loadHistory()
@@ -574,7 +616,7 @@ final class DashboardViewModel {
             if freed > 0 {
                 HistoryService.addRecord(
                     freedSize: freed,
-                    categoryTypes: [.macos],
+                    categoryTypes: [.userData],
                     details: deleted.map { "Uygulama Artığı (\(ByteFormatter.format($0.size))): \($0.path.path)" }
                 )
                 loadHistory()

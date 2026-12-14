@@ -19,6 +19,9 @@ enum ColorPalette {
         case .dotnet:   return Color.indigo
         case .swift:    return Color.pink
         case .macos:    return Color.blue
+        case .appCache: return Color.mint
+        case .system:   return Color.gray
+        case .userData: return Color(red: 0.55, green: 0.45, blue: 0.85)
         }
     }
 
@@ -48,8 +51,14 @@ enum ColorPalette {
     /// Seçili kart arka planı
     static let cardSelected = Color(nsColor: .selectedControlColor).opacity(0.15)
 
+    // MARK: Sistem renkleri (macOS yönergeleri: özel marka rengi yerine vurgu rengi)
+    static let brand = Color.accentColor
+    static let caution = Color.orange
+    static let danger = Color.red
+    static let separator = Color(nsColor: .separatorColor)
+
     /// Başarılı temizleme rengi
-    static let successGreen = Color.green
+    static let successGreen = brand
 
     /// Uyarı rengi
     static let warningOrange = Color.orange

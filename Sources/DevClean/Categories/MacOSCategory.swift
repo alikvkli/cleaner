@@ -1,6 +1,8 @@
 import Foundation
 
-// MARK: - macOS / Xcode Kategorisi
+// MARK: - Xcode / Simülatör Kategorisi
+// Yalnızca Xcode ve iOS geliştirmeye ait hedefler. Genel uygulama önbellekleri,
+// sistem dosyaları ve büyük uygulama klasörleri kendi kategorilerindedir.
 
 struct MacOSCategory: CleanCategory {
     let type: CategoryType = .macos
@@ -29,45 +31,64 @@ struct MacOSCategory: CleanCategory {
                 description: "Simülatörlerin geçici indirme ve runtime önbellekleri",
                 riskLevel: .low,
                 categoryType: .macos
-            ),
-            CleanTarget(
-                path: home.appendingPathComponent("Library/Caches/CocoaPods"),
-                name: "CocoaPods cache",
-                description: "CocoaPods pod indirme cache'i",
-                riskLevel: .low,
-                categoryType: .macos
-            ),
+            )
+        ]
+    }
+
+    var scanPatterns: [ScanPattern] { [] }
+}
+
+// MARK: - Uygulama Önbellekleri
+// Tarayıcı, Electron ve sandbox uygulamalarının yeniden oluşan önbellekleri (derin taramayla bulunur).
+
+struct AppCacheCategory: CleanCategory {
+    let type: CategoryType = .appCache
+    var fixedTargets: [CleanTarget] { [] }
+    var scanPatterns: [ScanPattern] { [] }
+}
+
+// MARK: - macOS Sistem
+
+struct SystemCategory: CleanCategory {
+    let type: CategoryType = .system
+
+    var fixedTargets: [CleanTarget] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+
+        return [
             CleanTarget(
                 path: home.appendingPathComponent("Library/Caches/Homebrew"),
                 name: "Homebrew cache ve eski sürümler",
                 description: "Homebrew paket indirme ve eski sürüm dosyaları",
                 riskLevel: .low,
-                categoryType: .macos,
+                categoryType: .system,
                 action: .brewCleanup
             ),
             CleanTarget(
-                path: home.appendingPathComponent(".android/avd"),
-                name: "Android AVD'ler",
-                description: "Android emülatör sanal cihazları — yeniden oluşturulması gerekir!",
-                riskLevel: .high,
-                categoryType: .macos
-            ),
-            CleanTarget(
                 path: home.appendingPathComponent("Library/Logs"),
-                name: "Sistem log'ları",
+                name: "Kullanıcı log'ları",
                 description: "macOS uygulama ve sistem log dosyaları",
                 riskLevel: .low,
-                categoryType: .macos
+                categoryType: .system
             ),
             CleanTarget(
                 path: home.appendingPathComponent(".Trash"),
                 name: "Çöp kutusu",
                 description: "macOS çöp kutusundaki dosyalar — kalıcı silinir",
                 riskLevel: .high,
-                categoryType: .macos
+                categoryType: .system
             )
         ]
     }
 
+    var scanPatterns: [ScanPattern] { [] }
+}
+
+// MARK: - Uygulamalar ve Büyük Klasörler
+// Hiçbiri otomatik seçilmez: uygulama paketleri, uygulama veri klasörleri, yapay zekâ geçmişleri.
+
+struct UserDataCategory: CleanCategory {
+    let type: CategoryType = .userData
+    var fixedTargets: [CleanTarget] { [] }
     var scanPatterns: [ScanPattern] { [] }
 }

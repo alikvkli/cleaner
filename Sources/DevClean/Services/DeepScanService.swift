@@ -13,11 +13,14 @@ enum DeepScanService {
     static func targets(for type: CategoryType) async -> [CleanTarget] {
         switch type {
         case .docker: return await DockerService.targets()
-        case .macos: return await macOS()
+        case .macos: return await xcode()
+        case .appCache: return userCaches() + electronCaches() + containerCaches() + appMisc()
+        case .system: return systemItems()
+        case .userData: return userDataItems()
         case .gradle: return gradle() + androidSDK()
         case .node: return node()
         case .python: return pythonModels()
-        case .flutter: return flutter()
+        case .flutter: return flutter() + dartAnalysis()
         case .rust: return versions(".rustup/toolchains", "Rust toolchain", .rust)
         default: return []
         }
@@ -109,18 +112,32 @@ enum DeepScanService {
 
     // MARK: macOS
 
-    private static func macOS() async -> [CleanTarget] {
-        var result: [CleanTarget] = []
-        result += userCaches()
-        result += electronCaches()
-        result += jetBrainsOldVersions()
-        result += archives()
-        result += misc()
-        result += containerCaches()
-        result += userData()
+    // MARK: Xcode / Simülatör
+
+    private static func xcode() async -> [CleanTarget] {
+        var result = archives() + xcodeMisc()
+        result += ["watchOS", "tvOS", "visionOS"].flatMap {
+            versions("Library/Developer/Xcode/\($0) DeviceSupport", "\($0) DeviceSupport", .macos)
+        }
         result += await simulators()
         return result
     }
+
+    private static func xcodeMisc() -> [CleanTarget] {
+        // /var/folders: kullanıcıya ait geçici alan
+        let temp = fm.temporaryDirectory.resolvingSymlinksInPath()
+        var result = [make(temp.deletingLastPathComponent().appendingPathComponent("C/clang"), "Clang modül önbelleği", "Derleyici önbelleği — yeniden üretilir", .low, .macos)].compactMap { $0 }
+        result += subdirs(temp).filter { $0.lastPathComponent.hasPrefix("XcodeDistPipeline") && isOlder($0, days: 1) }.compactMap {
+            make($0, "Xcode dağıtım artığı", "Tamamlanmış App Store yüklemesinden kalan geçici dosyalar", .low, .macos)
+        }
+        return result
+    }
+
+    private static func dartAnalysis() -> [CleanTarget] {
+        [make(home.appendingPathComponent(".dartServer/.analysis-driver"), "Dart analiz önbelleği", "IDE analiz sunucusu verisi — yeniden üretilir", .low, .flutter)].compactMap { $0 }
+    }
+
+    // MARK: Uygulama Önbellekleri
 
     /// Kendi kategorisi olan önbellekler burada tekrar sayılmaz.
     private static let ownedCaches: Set<String> = Set(
@@ -135,11 +152,11 @@ enum DeepScanService {
             guard !ownedCaches.contains(name) else { return nil }
             if name.hasPrefix("com.apple."), name != "com.apple.dt.Xcode", name != "com.apple.python" {
                 return make(url, "Önbellek: \(name)", "macOS önbelleği — ilgili uygulama açıkken temizlemek sorun çıkarabilir",
-                            .medium, .macos, preselect: false, action: .deleteContents)
+                            .medium, .appCache, preselect: false, action: .deleteContents)
             }
             let big = name.hasPrefix("ms-playwright")
             return make(url, "Önbellek: \(name)", big ? "İndirilmiş test tarayıcıları" : "Uygulama önbelleği — kendiliğinden yeniden oluşur",
-                        big ? .medium : .low, .macos, preselect: !isAppRunning(name))
+                        big ? .medium : .low, .appCache, preselect: !isAppRunning(name))
         }
     }
 
@@ -159,7 +176,7 @@ enum DeepScanService {
                         let running = isAppRunning(name)
                         if let t = make(child, "\(name): \(child.lastPathComponent)",
                                         running ? "Uygulama şu an açık; kapattıktan sonra temizle" : "Uygulama önbelleği — kendiliğinden yeniden oluşur",
-                                        .low, .macos, preselect: !running) { found.append(t) }
+                                        .low, .appCache, preselect: !running) { found.append(t) }
                     } else if depth < 2 {
                         walk(child, depth + 1)
                     }
@@ -184,7 +201,7 @@ enum DeepScanService {
             for (_, versions) in byProduct {
                 let sorted = versions.sorted { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
                 result += sorted.dropLast().compactMap {
-                    make($0.url, "Eski IDE sürümü: \($0.url.lastPathComponent)", "Daha yeni sürüm yüklü — eski ayarlar ve eklentiler", .high, .macos)
+                    make($0.url, "Eski IDE sürümü: \($0.url.lastPathComponent)", "Daha yeni sürüm yüklü — eski ayarlar ve eklentiler", .high, .userData)
                 }
             }
         }
@@ -205,23 +222,40 @@ enum DeepScanService {
             let id = root.lastPathComponent
             let apple = id.contains("com.apple.")
             guard FileSizeService.exists(at: caches), !FileSizeService.isSymlink(caches) else { return nil }
-            return make(caches, "Önbellek: \(id)", "Sandbox uygulama önbelleği — kendiliğinden yeniden oluşur", .low, .macos,
+            return make(caches, "Önbellek: \(id)", "Sandbox uygulama önbelleği — kendiliğinden yeniden oluşur", .low, .appCache,
                         preselect: !apple && !isAppRunning(id), action: .deleteContents)
         }
     }
 
-    private static func userData() -> [CleanTarget] {
-        children(".claude/projects").compactMap {
-            make($0, "Claude Code geçmişi: \($0.lastPathComponent)", "Sohbet kayıtları ve proje belleği — geri getirilemez", .high, .macos)
-        } + children("Music/Music/Previous Libraries.localized").compactMap {
-            make($0, "Eski müzik kütüphanesi: \($0.lastPathComponent)", "Müzik uygulamasının eski veritabanı yedeği", .high, .macos)
-        } + children("Library/iTunes").filter { $0.lastPathComponent.hasSuffix("Software Updates") }.compactMap {
-            make($0, "iOS kurulum dosyaları: \($0.lastPathComponent)", "İndirilmiş iPhone/iPad .ipsw dosyaları", .medium, .macos)
-        } + ["watchOS", "tvOS", "visionOS"].flatMap {
-            versions("Library/Developer/Xcode/\($0) DeviceSupport", "\($0) DeviceSupport", .macos)
+    private static func appMisc() -> [CleanTarget] {
+        let support = home.appendingPathComponent("Library/Application Support")
+        return [make(support.appendingPathComponent("Google/GoogleUpdater/crx_cache"), "Google güncelleyici önbelleği", "Chrome güncelleme paketleri", .low, .appCache)].compactMap { $0 }
+    }
+
+    // MARK: macOS Sistem
+
+    private static func systemItems() -> [CleanTarget] {
+        children("Library/iTunes").filter { $0.lastPathComponent.hasSuffix("Software Updates") }.compactMap {
+            make($0, "iOS kurulum dosyaları: \($0.lastPathComponent)", "İndirilmiş iPhone/iPad .ipsw dosyaları", .medium, .system)
         } + [
             make(home.appendingPathComponent("Library/Application Support/com.apple.wallpaper/aerials/videos"), "Hareketli duvar kâğıtları",
-                 "İndirilmiş videolar — kullanılıyorsa yeniden indirilir", .medium, .macos, preselect: false, action: .deleteContents)
+                 "İndirilmiş videolar — kullanılıyorsa yeniden indirilir", .medium, .system, preselect: false, action: .deleteContents)
+        ].compactMap { $0 }
+    }
+
+    // MARK: Uygulama Verileri
+
+    private static func userDataItems() -> [CleanTarget] {
+        let support = home.appendingPathComponent("Library/Application Support")
+        return jetBrainsOldVersions() + children(".claude/projects").compactMap {
+            make($0, "Claude Code geçmişi: \($0.lastPathComponent)", "Sohbet kayıtları ve proje belleği — geri getirilemez", .high, .userData)
+        } + children("Music/Music/Previous Libraries.localized").compactMap {
+            make($0, "Eski müzik kütüphanesi: \($0.lastPathComponent)", "Müzik uygulamasının eski veritabanı yedeği", .high, .userData)
+        } + [
+            make(support.appendingPathComponent("Claude/vm_bundles"), "Claude sanal makinesi", "Claude Cowork VM diski — yeniden indirilir, içindeki oturum verisi kaybolur", .high, .userData),
+            make(home.appendingPathComponent(".gemini/antigravity/conversations"), "Antigravity konuşmaları (eski)", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .userData),
+            make(home.appendingPathComponent(".gemini/antigravity-ide/conversations"), "Antigravity IDE konuşmaları", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .userData),
+            make(home.appendingPathComponent(".gemini/antigravity-ide/brain"), "Antigravity IDE çalışma verisi", "Ajanın plan ve çıktı dosyaları — geri getirilemez", .high, .userData)
         ].compactMap { $0 }
     }
 
@@ -229,26 +263,6 @@ enum DeepScanService {
         let list = await ShellService.json("xcrun", ["simctl", "list", "devices", "-j"])
         let devices = (list?["devices"] as? [String: [[String: Any]]] ?? [:]).values.flatMap { $0 }
         return devices.first { $0["udid"] as? String == udid }?["state"] as? String == "Shutdown"
-    }
-
-    private static func misc() -> [CleanTarget] {
-        let support = home.appendingPathComponent("Library/Application Support")
-        var result = [
-            make(home.appendingPathComponent(".dartServer/.analysis-driver"), "Dart analiz önbelleği", "IDE analiz sunucusu verisi — yeniden üretilir", .low, .macos),
-            make(support.appendingPathComponent("Google/GoogleUpdater/crx_cache"), "Google güncelleyici önbelleği", "Chrome güncelleme paketleri", .low, .macos),
-            make(support.appendingPathComponent("Claude/vm_bundles"), "Claude sanal makinesi", "Claude Cowork VM diski — yeniden indirilir, içindeki oturum verisi kaybolur", .high, .macos),
-            make(home.appendingPathComponent(".gemini/antigravity/conversations"), "Antigravity konuşmaları (eski)", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .macos),
-            make(home.appendingPathComponent(".gemini/antigravity-ide/conversations"), "Antigravity IDE konuşmaları", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .macos),
-            make(home.appendingPathComponent(".gemini/antigravity-ide/brain"), "Antigravity IDE çalışma verisi", "Ajanın plan ve çıktı dosyaları — geri getirilemez", .high, .macos)
-        ].compactMap { $0 }
-
-        // /var/folders: kullanıcıya ait geçici alan
-        let temp = fm.temporaryDirectory.resolvingSymlinksInPath()
-        result += [make(temp.deletingLastPathComponent().appendingPathComponent("C/clang"), "Clang modül önbelleği", "Derleyici önbelleği — yeniden üretilir", .low, .macos)].compactMap { $0 }
-        result += subdirs(temp).filter { $0.lastPathComponent.hasPrefix("XcodeDistPipeline") && isOlder($0, days: 1) }.compactMap {
-            make($0, "Xcode dağıtım artığı", "Tamamlanmış App Store yüklemesinden kalan geçici dosyalar", .low, .macos)
-        }
-        return result
     }
 
     private static func simulators() async -> [CleanTarget] {

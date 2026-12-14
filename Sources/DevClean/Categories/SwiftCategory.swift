@@ -15,6 +15,13 @@ struct SwiftCategory: CleanCategory {
                 description: "Swift Package Manager paket cache'i",
                 riskLevel: .low,
                 categoryType: .swift
+            ),
+            CleanTarget(
+                path: home.appendingPathComponent("Library/Caches/CocoaPods"),
+                name: "CocoaPods cache",
+                description: "CocoaPods pod indirme cache'i",
+                riskLevel: .low,
+                categoryType: .swift
             )
         ]
     }

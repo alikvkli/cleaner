@@ -8,7 +8,7 @@ extension CategoryType {
     /// Asset catalog'daki marka ikonu adı (yoksa nil → SF Symbol kullanılır)
     var brandAsset: String? {
         switch self {
-        case .macos: return nil
+        case .macos, .appCache, .system, .userData: return nil
         default: return "Brand-\(rawValue)"
         }
     }

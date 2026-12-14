@@ -7,7 +7,7 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 16) {
                 // Üst Bölüm (Grafik ve Genel Bilgi)
                 headerSection
 
@@ -47,25 +47,31 @@ struct DashboardView: View {
     // MARK: - Üst Bölüm
 
     private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if viewModel.hasResults {
-                        Text(Strings.totalCleanable)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center, spacing: 20) {
+                if viewModel.hasResults {
+                    SelectionRing(
+                        ratio: viewModel.totalCleanableSize > 0
+                            ? Double(viewModel.totalSelectedSize) / Double(viewModel.totalCleanableSize) : 0
+                    )
+                    .frame(width: 78, height: 78)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Temizlenecek")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-
-                        Text(viewModel.formattedTotalSize)
-                            .font(.system(size: 36, weight: .semibold))
+                        Text(ByteFormatter.format(viewModel.totalSelectedSize))
+                            .font(.system(size: 34, weight: .bold))
                             .monospacedDigit()
-
-                        Text("\(viewModel.categoriesWithContent.count) kategoride bulundu • seçili: \(ByteFormatter.format(viewModel.totalSelectedSize))")
-                            .font(.subheadline)
+                            .contentTransition(.numericText())
+                        Text("Toplam \(viewModel.formattedTotalSize) bulundu • \(viewModel.categoriesWithContent.count) kategori")
+                            .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                    } else {
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(Strings.dashboardTitle)
-                            .font(.title.weight(.semibold))
-
+                            .font(.system(size: 24, weight: .bold))
                         if viewModel.appState == .idle {
                             Text(Strings.appTagline)
                                 .font(.subheadline)
@@ -77,22 +83,32 @@ struct DashboardView: View {
                 Spacer()
 
                 if viewModel.hasResults {
-                    Button {
-                        viewModel.categoryToClean = nil
-                        viewModel.showCleanConfirm = true
-                    } label: {
-                        Text("Seçilenleri Temizle")
-                            .padding(.horizontal, 6)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Button {
+                            viewModel.categoryToClean = nil
+                            viewModel.showCleanConfirm = true
+                        } label: {
+                            Text("Temizle…")
+                                .frame(minWidth: 90)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(viewModel.totalSelectedSize == 0)
+
+                        Button {
+                            viewModel.startScan()
+                        } label: {
+                            Text("Yeniden Tara")
+                        }
+                        .buttonStyle(.link)
+                        .font(.callout)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(viewModel.totalSelectedSize == 0)
                 } else if viewModel.appState == .idle {
                     Button {
                         viewModel.startScan()
                     } label: {
                         Text("Taramayı Başlat")
-                            .padding(.horizontal, 6)
+                            .frame(minWidth: 110)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -104,8 +120,9 @@ struct DashboardView: View {
             }
         }
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 12).fill(ColorPalette.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
+        .animation(.snappy(duration: 0.25), value: viewModel.totalSelectedSize)
     }
 
     // MARK: - Tarama Göstergesi
@@ -130,12 +147,12 @@ struct DashboardView: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(ColorPalette.cardBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(ColorPalette.separator, lineWidth: 0.5)
         )
         .transition(.asymmetric(
             insertion: .move(edge: .top).combined(with: .opacity),
@@ -218,28 +235,63 @@ struct DashboardView: View {
     }
 
     private func statTile(title: String, icon: String, value: Double, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
+        let tint: Color = value > 0.9 ? .red : (value > 0.75 ? .orange : .accentColor)
+        return HStack(spacing: 12) {
+            ZStack {
+                Circle().stroke(Color.primary.opacity(0.08), lineWidth: 4)
+                Circle()
+                    .trim(from: 0, to: min(max(value, 0), 1))
+                    .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
                 Image(systemName: icon)
-                    .foregroundStyle(.secondary)
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                Text("\(Int(value * 100))%")
-                    .font(.subheadline.monospacedDigit())
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
             }
+            .frame(width: 38, height: 38)
+            .animation(.easeOut(duration: 0.4), value: value)
 
-            ProgressView(value: min(max(value, 0), 1))
-                .tint(value > 0.85 ? .orange : .accentColor)
-
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("\(Int(value * 100))%")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(ColorPalette.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
+    }
+}
+
+// MARK: - Seçim Halkası
+
+struct SelectionRing: View {
+    let ratio: Double
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.08), lineWidth: 8)
+            Circle()
+                .trim(from: 0, to: min(max(ratio, 0), 1))
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 0) {
+                Text("\(Int((ratio * 100).rounded()))%")
+                    .font(.system(size: 16, weight: .bold).monospacedDigit())
+                Text("seçili")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .animation(.easeOut(duration: 0.35), value: ratio)
     }
 }

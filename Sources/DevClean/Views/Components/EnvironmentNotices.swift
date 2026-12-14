@@ -48,7 +48,7 @@ private struct NoticeCard<Action: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.title2).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").font(.title2).symbolRenderingMode(.multicolor)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
                 Text(message).font(.caption).foregroundStyle(.secondary)
@@ -57,7 +57,7 @@ private struct NoticeCard<Action: View>: View {
             action
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.25), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
     }
 }

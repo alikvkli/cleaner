@@ -54,12 +54,19 @@ actor ScannerService {
                 progress(.foundTarget(target))
             }
 
-            if category.type == .macos {
+            // Son kategori: önceki tüm satırların kapsamadığı alanı bulur; her öğe kendi kategorisine yazılır
+            if category.type == .userData {
                 let all = resultsMap.values.flatMap(\.targets) + targets
                 let running = await DockerService.status() == .running
                 for target in await UserChoiceScan.targets(covered: all, dockerRunning: running) {
-                    if !target.isManual { totalSize += target.size } // silinemeyen alan "temizlenebilir" sayılmaz
-                    targets.append(target)
+                    let counted = target.isManual ? 0 : target.size // silinemeyen alan "temizlenebilir" sayılmaz
+                    if target.categoryType == category.type || resultsMap[target.categoryType] == nil {
+                        totalSize += counted
+                        targets.append(target)
+                    } else {
+                        resultsMap[target.categoryType]?.targets.append(target)
+                        resultsMap[target.categoryType]?.totalSize += counted
+                    }
                 }
             }
 

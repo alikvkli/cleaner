@@ -88,7 +88,6 @@ struct SidebarView: View {
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(ColorPalette.successGreen)
                     .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning || viewModel.totalSelectedSize == 0)
                 }
             }

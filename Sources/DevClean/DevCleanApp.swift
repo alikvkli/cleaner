@@ -2,9 +2,21 @@ import SwiftUI
 
 @main
 enum Main {
-    static func main() async {
+    /// Senkron giriş noktası: arayüz ana iş parçacığında doğrudan çalışır.
+    /// (Async main içinde `MainActor.run { App.main() }` ana aktörü sonsuza dek meşgul tutar;
+    /// o zaman `Task { @MainActor … }` işleri hiç çalışmaz ve tarama 0'da takılır.)
+    static func main() {
         // `DevClean --scan`: arayüz açmadan, hiçbir şey silmeden tarama sonucunu yazdırır
-        guard CommandLine.arguments.contains("--scan") else { await MainActor.run { DevCleanApp.main() }; return }
+        guard CommandLine.arguments.contains("--scan") else { DevCleanApp.main(); return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            await printScan()
+            done.signal()
+        }
+        done.wait()
+    }
+
+    private static func printScan() async {
         let results = await ScannerService().scanAll(categories: CategoryRegistry.allCategories) { _ in }
         for r in results where r.hasContent {
             print("\n\(r.categoryType.displayName): \(r.formattedSize) (seçili \(ByteFormatter.format(r.selectedSize)))")

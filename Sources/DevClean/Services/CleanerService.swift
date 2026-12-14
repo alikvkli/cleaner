@@ -13,6 +13,10 @@ struct CleanReport: Sendable {
     var details: [String] = []
     var freeBefore: Int64 = 0
     var freeAfter: Int64 = 0
+    /// Tamamen temizlenen öğeler: sonuç listesinden yeniden tarama yapmadan çıkarılır
+    var cleanedIDs: Set<UUID> = []
+    /// Kısmen temizlenen öğeler ve kazanılan alan: boyutları düşülerek listede kalır
+    var partialFreed: [UUID: Int64] = [:]
 }
 
 // MARK: - Silme Politikası
@@ -120,16 +124,18 @@ actor CleanerService {
         progress(.started(totalItems: total))
         var current = 0
 
-        func perform(_ name: String, _ path: String, _ work: () async throws -> Int64) async {
+        func perform(_ id: UUID, _ name: String, _ path: String, _ work: () async throws -> Int64) async {
             current += 1
             progress(.cleaning(path: name, current: current, total: total))
             do {
                 let freed = try await work()
                 report.freed += freed
                 report.details.append("\(name) (\(ByteFormatter.format(freed))): \(path)")
+                report.cleanedIDs.insert(id)
                 progress(.cleaned(path: name, freedSize: freed))
             } catch let partial as PartialDelete {
                 report.freed += partial.freed
+                report.partialFreed[id] = partial.freed
                 if partial.freed > 0 {
                     report.details.append("\(name) (kısmen, \(ByteFormatter.format(partial.freed))): \(path)")
                 }
@@ -150,7 +156,7 @@ actor CleanerService {
             let outcome: Result<Set<AdminTask>, Error>
             do { outcome = .success(try await AdminTask.run(adminTargets.map(\.1))) } catch { outcome = .failure(error) }
             for (target, task) in adminTargets {
-                await perform(target.name, target.path.path) {
+                await perform(target.id, target.name, target.path.path) {
                     guard try outcome.get().contains(task) else { throw ShellService.ShellError(message: "Yönetici komutu başarısız oldu") }
                     return max(0, target.size - task.size())
                 }
@@ -159,17 +165,17 @@ actor CleanerService {
 
         for target in targets where target.action.order != 3 {
             if target.action == .trashItem {
-                await perform(target.name, target.path.path) {
+                await perform(target.id, target.name, target.path.path) {
                     guard CleanPolicy.allowsTrash(target.path) else { throw ShellService.ShellError(message: "Güvenlik kuralı engelledi") }
                     report.trashed += try self.trash(target.path)
                     return 0 // alan, çöp boşaltılınca açılır
                 }
                 continue
             }
-            await perform(target.name, target.path.path) { try await self.run(target) }
+            await perform(target.id, target.name, target.path.path) { try await self.run(target) }
         }
         for item in scanned {
-            await perform("\(item.parentProject)/\(item.patternName)", item.path.path) {
+            await perform(item.id, "\(item.parentProject)/\(item.patternName)", item.path.path) {
                 guard CleanPolicy.allowsProject(item.path) else { throw ShellService.ShellError(message: "Güvenlik kuralı engelledi") }
                 if item.isTrackedByGit {
                     report.trashed += try self.trash(item.path)

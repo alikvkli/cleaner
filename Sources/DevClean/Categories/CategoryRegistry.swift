@@ -17,7 +17,10 @@ enum CategoryRegistry {
         GoCategory(),
         DotNetCategory(),
         SwiftCategory(),
-        MacOSCategory()
+        MacOSCategory(),
+        AppCacheCategory(),
+        SystemCategory(),
+        UserDataCategory()  // en sonda: diğer satırların kapsamadığı alanı hesaplar
     ]
 
     /// Kategori tipine göre bul

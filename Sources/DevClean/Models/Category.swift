@@ -57,7 +57,10 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
     case go = "go"
     case dotnet = "dotnet"
     case swift = "swift"
-    case macos = "macos"
+    case macos = "macos"          // Xcode / Simülatör (eski kayıtlarla uyum için ham değer korunur)
+    case appCache = "appCache"
+    case system = "system"
+    case userData = "userData"
 
     var id: String { rawValue }
 
@@ -74,7 +77,10 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
         case .go: return "Go"
         case .dotnet: return ".NET / NuGet"
         case .swift: return "Swift / CocoaPods"
-        case .macos: return "macOS / Xcode"
+        case .macos: return "Xcode / Simülatör"
+        case .appCache: return "Uygulama Önbellekleri"
+        case .system: return "macOS Sistem"
+        case .userData: return "Uygulama Verileri"
         }
     }
 
@@ -91,7 +97,10 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
         case .go: return "g.circle"
         case .dotnet: return "dot.circle"
         case .swift: return "swift"
-        case .macos: return "apple.logo"
+        case .macos: return "hammer.fill"
+        case .appCache: return "square.stack.3d.up.fill"
+        case .system: return "apple.logo"
+        case .userData: return "externaldrive.fill"
         }
     }
 }

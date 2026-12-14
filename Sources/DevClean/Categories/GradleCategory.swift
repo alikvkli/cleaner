@@ -15,6 +15,13 @@ struct GradleCategory: CleanCategory {
                 description: "Maven yerel bağımlılık deposu",
                 riskLevel: .medium,
                 categoryType: .gradle
+            ),
+            CleanTarget(
+                path: home.appendingPathComponent(".android/avd"),
+                name: "Android AVD'ler",
+                description: "Android emülatör sanal cihazları — yeniden oluşturulması gerekir!",
+                riskLevel: .high,
+                categoryType: .gradle
             )
         ]
     }

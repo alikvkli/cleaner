@@ -69,37 +69,19 @@ enum UserChoiceScan {
     private static let large: Int64 = 50_000_000
 
     static func targets(covered: [CleanTarget], dockerRunning: Bool) async -> [CleanTarget] {
-        await applications() + admin() + protectedAssets() + otherFolders(covered: covered, dockerRunning: dockerRunning)
+        // Uygulama paketleri burada listelenmez: kaldırma işi "Uygulama Temizliği" ekranındadır
+        admin() + protectedAssets() + otherFolders(covered: covered, dockerRunning: dockerRunning)
     }
 
-    private static func target(_ url: URL, _ name: String, _ detail: String, _ size: Int64, _ action: CleanAction) -> CleanTarget {
-        CleanTarget(path: url, name: name, description: detail, riskLevel: .high, categoryType: .macos,
+    private static func target(_ url: URL, _ name: String, _ detail: String, _ size: Int64, _ action: CleanAction, _ type: CategoryType = .userData) -> CleanTarget {
+        CleanTarget(path: url, name: name, description: detail, riskLevel: .high, categoryType: type,
                     size: size, isSelected: false, exists: true, action: action)
-    }
-
-    private static func applications() async -> [CleanTarget] {
-        var result: [CleanTarget] = []
-        for dir in [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")] {
-            for app in children(dir) where app.pathExtension == "app" && CleanPolicy.allowsTrash(app) {
-                let size = FileSizeService.size(at: app)
-                guard size >= large else { continue }
-                // Sistem son kullanım tarihini bilmiyorsa "kullanılmıyor" denmez
-                var used = "son kullanım bilinmiyor"
-                if let item = NSMetadataItem(url: app), let date = item.value(forAttribute: "kMDItemLastUsedDate") as? Date {
-                    let f = RelativeDateTimeFormatter()
-                    f.locale = Locale(identifier: "tr_TR")
-                    used = "son kullanım: " + f.localizedString(for: date, relativeTo: Date())
-                }
-                result.append(target(app, "Uygulama: \(app.deletingPathExtension().lastPathComponent)", "Çöp Kutusu'na taşınır • \(used)", size, .trashItem))
-            }
-        }
-        return result
     }
 
     private static func admin() -> [CleanTarget] {
         AdminTask.allCases.compactMap { task in
             let size = task.size()
-            return size < 5_000_000 ? nil : target(URL(fileURLWithPath: task.paths[0]), task.title, task.detail, size, .admin(task))
+            return size < 5_000_000 ? nil : target(URL(fileURLWithPath: task.paths[0]), task.title, task.detail, size, .admin(task), .system)
         }
     }
 
@@ -111,6 +93,7 @@ enum UserChoiceScan {
             let size = FileSizeService.size(at: url)
             guard size >= large else { return nil }
             let (label, where_, link): (String, String, String)
+            let type: CategoryType = name.contains("DeveloperDocumentation") ? .macos : .system
             if name.contains("DeveloperDocumentation") {
                 (label, where_, link) = ("Xcode geliştirici belgeleri", "Xcode → Settings → Components", "xcode")
             } else if name.contains("Siri") {
@@ -118,7 +101,7 @@ enum UserChoiceScan {
             } else {
                 (label, where_, link) = ("macOS verisi: \(name)", "macOS yönetir; Depolama ayarları", "x-apple.systempreferences:com.apple.settings.Storage")
             }
-            return target(url, label, "macOS koruması (SIP) nedeniyle uygulamalar silemez • \(where_)", size, .manual(link))
+            return target(url, label, "macOS koruması (SIP) nedeniyle uygulamalar silemez • \(where_)", size, .manual(link), type)
         }
     }
 
