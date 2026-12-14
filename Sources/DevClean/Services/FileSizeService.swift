@@ -48,11 +48,30 @@ enum FileSizeService {
         return Int64(st.f_bavail) * Int64(st.f_bsize)
     }
 
-    /// Tam Disk Erişimi verilmiş mi? (Çöp Kutusu, Safari, Mail vb. bu izin olmadan okunamaz)
+    /// Tam Disk Erişimi verilmiş mi?
+    /// Var olan korumalı klasörlerden biri okunabiliyorsa izin vardır; hepsi "izin yok" diyorsa yoktur.
+    /// (Eski yöntem kullanıcı TCC.db dosyasını açıyordu; yeni macOS sürümlerinde o dosya bulunmadığından
+    /// izin verilse bile uyarı kalkmıyordu.)
     static func hasFullDiskAccess() -> Bool {
-        let fd = open(NSHomeDirectory() + "/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
-        guard fd >= 0 else { return false }
-        close(fd)
-        return true
+        let home = NSHomeDirectory()
+        let probes = [
+            home + "/Library/Safari",
+            home + "/Library/Mail",
+            home + "/Library/Messages",
+            home + "/Library/Containers/com.apple.Safari",
+            home + "/Library/Cookies",
+            "/Library/Application Support/com.apple.TCC"
+        ]
+        var sawDenied = false
+        for path in probes {
+            guard let dir = opendir(path) else {
+                if errno == EPERM || errno == EACCES { sawDenied = true }
+                continue // ENOENT: bu sistemde yok, karar vermez
+            }
+            closedir(dir)
+            return true
+        }
+        // Hiçbiri yoksa engellenen bir şey de yoktur
+        return !sawDenied
     }
 }

@@ -42,6 +42,10 @@ struct DashboardView: View {
         .onDisappear {
             viewModel.stopPerformanceMonitoring()
         }
+        // Ayarlardan dönünce izin durumu yeniden okunur
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            viewModel.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
+        }
     }
 
     // MARK: - Üst Bölüm
