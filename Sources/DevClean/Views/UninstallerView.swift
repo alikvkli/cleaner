@@ -1,299 +1,266 @@
 import SwiftUI
+import AppKit
+
+// MARK: - Uygulama Temizliği
+// macOS yönergelerine göre: yerel kaynak listesi (seçim vurgusu sistemden), arama alanı,
+// gruplanmış öğe listesi, yerel onay kutuları ve onay penceresi isteyen "Kaldır…" düğmesi.
 
 struct UninstallerView: View {
     var viewModel: DashboardViewModel
     @State private var searchText = ""
-    
-    var filteredApps: [InstalledApp] {
-        if searchText.isEmpty {
-            return viewModel.installedApps
-        } else {
-            return viewModel.installedApps.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
-        }
+    @State private var confirmRemoval = false
+
+    private var filteredApps: [InstalledApp] {
+        searchText.isEmpty ? viewModel.installedApps
+            : viewModel.installedApps.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
     }
-    
+
     var body: some View {
         HStack(spacing: 0) {
-            // Sol Taraf: Uygulama Listesi
-            VStack(spacing: 0) {
-                // Arama Kutusu
-                SearchField(text: $searchText, placeholder: "Uygulamalarda ara...")
-                    .padding(12)
-                
-                Divider()
-                
-                if viewModel.isScanningApps {
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .progressViewStyle(.circular)
-                        Text("Yüklü uygulamalar taranıyor...")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxHeight: .infinity)
-                } else if viewModel.installedApps.isEmpty {
-                    VStack(spacing: 16) {
-                        Image(systemName: "app.badge.fill")
-                            .font(.system(size: 48))
-                            .foregroundStyle(.secondary)
-                        Text("Hiçbir uygulama bulunamadı.")
-                            .font(.headline)
-                        Button("Yeniden Tara") {
-                            viewModel.startAppsScan()
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .frame(maxHeight: .infinity)
-                } else {
-                    List(filteredApps, selection: Binding(
-                        get: { viewModel.selectedAppForUninstall },
-                        set: { if let app = $0 { viewModel.selectAppForUninstall(app) } }
-                    )) { app in
-                        let isSelected = viewModel.selectedAppForUninstall?.id == app.id
-                        HStack(spacing: 10) {
-                            if let iconPath = app.iconPath,
-                               let nsImage = NSImage(contentsOf: iconPath) {
-                                Image(nsImage: nsImage)
-                                    .resizable()
-                                    .frame(width: 32, height: 32)
-                            } else {
-                                Image(systemName: "app.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(isSelected ? .white : .secondary)
-                                    .frame(width: 32, height: 32)
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(app.name)
-                                    .font(.body.weight(.medium))
-                                    .foregroundStyle(isSelected ? .white : .primary)
-                                    .lineLimit(1)
-                                
-                                Text("v\(app.version) • \(app.formattedSize)")
-                                    .font(.caption2)
-                                    .foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary)
-                            }
-                            Spacer()
-                            
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundStyle(isSelected ? .white : .secondary)
-                        }
-                        .padding(.vertical, 4)
-                        .tag(app)
-                    }
-                    .listStyle(.sidebar)
-                    .scrollContentBackground(.hidden)
-                }
-            }
-            .frame(width: 300)
-            .background(Color(NSColor.textBackgroundColor))
-            
+            appList
+                .frame(width: 280)
             Divider()
-            
-            // Sağ Taraf: Uygulama Artıkları ve Detayları
-            VStack(spacing: 0) {
-                if let app = viewModel.selectedAppForUninstall {
-                    // Uygulama Detay Kartı (Header)
-                    HStack(spacing: 16) {
-                        if let iconPath = app.iconPath,
-                           let nsImage = NSImage(contentsOf: iconPath) {
-                            Image(nsImage: nsImage)
-                                .resizable()
-                                .frame(width: 56, height: 56)
-                        } else {
-                            Image(systemName: "app.fill")
-                                .font(.system(size: 32))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 56, height: 56)
-                        }
-                        
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(app.name)
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(.primary)
-                            Text("Kimlik: \(app.bundleId)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("Sürüm: \(app.version)")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                        Spacer()
-                        
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(app.formattedSize)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(.primary)
-                            Text("uygulama boyutu")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(20)
-                    .background(ColorPalette.cardBackground)
-                    .cornerRadius(12)
-                    .padding([.top, .horizontal], 16)
-                    
-                    Text("İlişkili Uygulama Artıkları")
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 20)
-                        .padding(.horizontal, 20)
-                    
-                    if viewModel.isScanningAppJunk {
-                        VStack(spacing: 16) {
-                            ProgressView()
-                            Text("İlişkili dosyalar analiz ediliyor...")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxHeight: .infinity)
-                    } else {
-                        // Artık Dosyaları Listesi
-                        List {
-                            ForEach(viewModel.appJunkItems) { junk in
-                                HStack(spacing: 12) {
-                                    Button(action: {
-                                        viewModel.toggleAppJunkSelection(junk.id)
-                                    }) {
-                                        Image(systemName: junk.isSelected ? "checkmark.circle.fill" : "circle")
-                                            .font(.title3)
-                                            .foregroundStyle(junk.isSelected ? .red : .secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    
-                                    // Dinamik İkon
-                                    let iconDetails = getJunkIcon(for: junk.path.path)
-                                    Image(systemName: iconDetails.icon)
-                                        .font(.title3)
-                                        .foregroundStyle(iconDetails.color)
-                                        .frame(width: 28, height: 28)
-                                    
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(junk.name)
-                                            .font(.body.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                        Text(junk.path.path)
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
-                                    }
-                                    
-                                    Spacer()
-                                    
-                                    Text(junk.formattedSize)
-                                        .font(.body.weight(.semibold).monospacedDigit())
-                                        .foregroundStyle(.primary)
-                                }
-                                .padding(8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(ColorPalette.cardBackground)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.primary.opacity(0.04), lineWidth: 1)
-                                )
-                            }
-                        }
-                        .listStyle(.plain)
-                        
-                        // Alt Silme Bölümü (Widget/Toolbar)
-                        let selectedJunk = viewModel.appJunkItems.filter { $0.isSelected }
-                        let totalSize = selectedJunk.reduce(0) { $0 + $1.size }
-                        
-                        VStack(spacing: 0) {
-                            Divider()
-                            HStack {
-                                Text("\(selectedJunk.count) öge seçildi: \(ByteFormatter.format(totalSize))")
-                                    .font(.headline)
-                                Spacer()
-                                
-                                Button(action: {
-                                    viewModel.uninstallSelectedApp()
-                                }) {
-                                    Label("Uygulamayı Temizle", systemImage: "trash.fill")
-                                        .font(.body.weight(.semibold))
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .tint(.red)
-                                .disabled(selectedJunk.isEmpty)
-                            }
-                            .padding(16)
-                            .background(ColorPalette.cardBackground)
-                        }
-                    }
-                } else {
-                    // Seçilmemiş Durum
-                    VStack(spacing: 16) {
-                        Image(systemName: "app.badge")
-                            .font(.system(size: 64))
-                            .foregroundStyle(.secondary)
-                        Text("Temizlemek İstediğiniz Uygulamayı Seçin")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.primary)
-                        Text("Sol taraftaki listeden bir uygulama seçerek sistem genelindeki artık ve önbellek dosyalarını taratabilirsiniz.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 48)
-                    }
-                    .frame(maxHeight: .infinity)
-                }
-            }
-            .frame(maxWidth: .infinity)
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onAppear {
-            if viewModel.installedApps.isEmpty {
-                viewModel.startAppsScan()
+            if viewModel.installedApps.isEmpty { viewModel.startAppsScan() }
+        }
+    }
+
+    // MARK: - Sol: Uygulama listesi
+
+    private var appList: some View {
+        VStack(spacing: 0) {
+            NativeSearchField(text: $searchText, placeholder: "Ara")
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+
+            if viewModel.isScanningApps {
+                ProgressView("Uygulamalar taranıyor…")
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if viewModel.installedApps.isEmpty {
+                ContentUnavailableView {
+                    Label("Uygulama Bulunamadı", systemImage: "app.dashed")
+                } actions: {
+                    Button("Yeniden Tara") { viewModel.startAppsScan() }
+                }
+            } else {
+                List(filteredApps, selection: Binding(
+                    get: { viewModel.selectedAppForUninstall },
+                    set: { if let app = $0 { viewModel.selectAppForUninstall(app) } }
+                )) { app in
+                    HStack(spacing: 8) {
+                        AppIconView(path: app.appPath, size: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(app.name)
+                                .lineLimit(1)
+                            // Sistem uygulamalarında (Safari gibi) boyut ölçülemez; "0 bytes" gösterilmez
+                            Text(app.size > 0 ? app.formattedSize : "Sistem uygulaması")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .tag(app)
+                }
+                .listStyle(.inset)
+                .alternatingRowBackgrounds(.disabled)
+                .overlay {
+                    if filteredApps.isEmpty { ContentUnavailableView.search(text: searchText) }
+                }
             }
         }
     }
-    
-    // Klasör tipine göre ikon ve renk tayini
-    private func getJunkIcon(for path: String) -> (icon: String, color: Color) {
-        let lower = path.lowercased()
-        if lower.contains("/application support") {
-            return ("folder.badge.gearshape", .orange)
-        } else if lower.contains("/caches") {
-            return ("archivebox.fill", .purple)
-        } else if lower.contains("/preferences") {
-            return ("doc.plaintext.fill", .blue)
-        } else if lower.contains("/logs") {
-            return ("doc.text.fill", .yellow)
-        } else if lower.contains("/saved application state") {
-            return ("clock.arrow.circlepath", .gray)
-        } else if lower.hasSuffix(".app") {
-            return ("app.fill", .red)
+
+    // MARK: - Sağ: Ayrıntı
+
+    @ViewBuilder
+    private var detail: some View {
+        if let app = viewModel.selectedAppForUninstall {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        header(app)
+
+                        if viewModel.isScanningAppJunk {
+                            ProgressView("İlişkili dosyalar aranıyor…")
+                                .controlSize(.small)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 40)
+                        } else {
+                            itemsSection
+                        }
+                    }
+                    .padding(24)
+                }
+                if !viewModel.isScanningAppJunk { bottomBar(app) }
+            }
+        } else {
+            ContentUnavailableView(
+                "Uygulama Seçin",
+                systemImage: "app.badge.checkmark",
+                description: Text("Kaldırmak istediğiniz uygulamayı listeden seçin. Uygulamayla birlikte destek dosyaları, önbellekleri ve tercihleri de bulunur.")
+            )
         }
-        return ("folder.fill", .secondary)
+    }
+
+    private func header(_ app: InstalledApp) -> some View {
+        HStack(spacing: 14) {
+            AppIconView(path: app.appPath, size: 64)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(app.name)
+                    .font(.title2.weight(.semibold))
+                Text("Sürüm \(app.version) · \(app.bundleId)")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                Button("Finder'da Göster") {
+                    NSWorkspace.shared.activateFileViewerSelecting([app.appPath])
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+            }
+            Spacer()
+        }
+    }
+
+    private var itemsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Kaldırılacak Öğeler")
+                .font(.headline)
+                .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                ForEach(Array(viewModel.appJunkItems.enumerated()), id: \.element.id) { index, junk in
+                    if index > 0 { Divider().padding(.leading, 66) }
+                    junkRow(junk)
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            Text("Uygulama paketi Çöp Kutusu'na taşınır. Diğer öğeler kalıcı olarak silinir; uygulama yeniden yüklenirse ayarları sıfırdan oluşturulur.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func junkRow(_ junk: AppJunkItem) -> some View {
+        HStack(spacing: 12) {
+            NativeCheckbox(state: junk.isSelected ? .on : .off) {
+                viewModel.toggleAppJunkSelection(junk.id)
+            }
+            .frame(width: 16)
+
+            Image(nsImage: NSWorkspace.shared.icon(forFile: junk.path.path))
+                .resizable()
+                .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(junk.name)
+                Text(abbreviated(junk.path.path))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 12)
+
+            Text(junk.formattedSize)
+                .monospacedDigit()
+                .foregroundStyle(junk.isSelected ? .primary : .secondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture { viewModel.toggleAppJunkSelection(junk.id) }
+        .contextMenu {
+            Button("Finder'da Göster") { NSWorkspace.shared.activateFileViewerSelecting([junk.path]) }
+        }
+        .help(junk.path.path)
+    }
+
+    private func bottomBar(_ app: InstalledApp) -> some View {
+        let selected = viewModel.appJunkItems.filter(\.isSelected)
+        let total = selected.reduce(Int64(0)) { $0 + $1.size }
+        return VStack(spacing: 0) {
+            Divider()
+            HStack {
+                Text(selected.isEmpty ? "Hiçbir öğe seçilmedi"
+                     : "\(selected.count) öğe seçildi · \(ByteFormatter.format(total))")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Spacer()
+                Button("Kaldır…") { confirmRemoval = true }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(selected.isEmpty)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(.bar)
+        }
+        .confirmationDialog(
+            "\(app.name) kaldırılsın mı?",
+            isPresented: $confirmRemoval,
+            titleVisibility: .visible
+        ) {
+            Button("Kaldır", role: .destructive) { viewModel.uninstallSelectedApp() }
+            Button("Vazgeç", role: .cancel) {}
+        } message: {
+            Text("Seçilen \(selected.count) öğe (\(ByteFormatter.format(total))) kaldırılacak. Uygulama paketi Çöp Kutusu'na taşınır; diğer dosyalar kalıcı olarak silinir.")
+        }
+    }
+
+    private func abbreviated(_ path: String) -> String {
+        (path as NSString).abbreviatingWithTildeInPath
     }
 }
 
-// Arama kutusu yardımcı görünümü
-struct SearchField: View {
-    @Binding var text: String
-    let placeholder: String
-    
+// MARK: - Uygulama simgesi (Finder ile aynı kaynak)
+
+struct AppIconView: View {
+    let path: URL
+    var size: CGFloat = 32
+
     var body: some View {
-        HStack {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField(placeholder, text: $text)
-                .textFieldStyle(.plain)
-            if !text.isEmpty {
-                Button(action: { text = "" }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
+        Image(nsImage: NSWorkspace.shared.icon(forFile: path.path))
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Yerel arama alanı (NSSearchField)
+
+struct NativeSearchField: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = NSSearchField()
+        field.placeholderString = placeholder
+        field.delegate = context.coordinator
+        field.sendsSearchStringImmediately = true
+        return field
+    }
+
+    func updateNSView(_ field: NSSearchField, context: Context) {
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        var text: Binding<String>
+        init(text: Binding<String>) { self.text = text }
+
+        func controlTextDidChange(_ note: Notification) {
+            if let field = note.object as? NSSearchField { text.wrappedValue = field.stringValue }
         }
-        .padding(6)
-        .background(Color.primary.opacity(0.05))
-        .cornerRadius(8)
     }
 }

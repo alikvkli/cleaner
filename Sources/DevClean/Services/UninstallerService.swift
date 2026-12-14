@@ -150,14 +150,25 @@ final class UninstallerService {
                 if junks.contains(where: { $0.path == url }) { continue }
                 
                 let size = await FileSizeService.directorySize(at: url)
-                let namePrefix = parent.components(separatedBy: "/").last ?? parent
-                junks.append(AppJunkItem(name: "\(namePrefix) Artığı", path: url, size: size))
+                junks.append(AppJunkItem(name: Self.displayName(for: parent), path: url, size: size))
             }
         }
         
         return junks.filter { $0.size > 0 }
     }
     
+    /// Finder'daki Türkçe klasör adlarıyla uyumlu başlıklar
+    private static func displayName(for parent: String) -> String {
+        switch parent {
+        case "Library/Application Support": return "Uygulama Verileri"
+        case "Library/Caches": return "Önbellekler"
+        case "Library/Preferences": return "Tercihler"
+        case "Library/Logs": return "Günlükler"
+        case "Library/Saved Application State": return "Kayıtlı Pencere Durumu"
+        default: return (parent as NSString).lastPathComponent
+        }
+    }
+
     func deleteJunk(_ item: AppJunkItem) async -> Bool {
         do {
             if item.path.pathExtension == "app" {
