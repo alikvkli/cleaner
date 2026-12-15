@@ -48,6 +48,7 @@ enum RiskLevel: String, Codable, CaseIterable {
 enum CategoryType: String, CaseIterable, Identifiable, Codable {
     case node = "node"
     case flutter = "flutter"
+    case unity = "unity"
     case gradle = "gradle"
     case composer = "composer"
     case python = "python"
@@ -68,6 +69,7 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .node: return "Node.js / npm"
         case .flutter: return "Flutter / Dart"
+        case .unity: return "Unity"
         case .gradle: return "Gradle / Kotlin"
         case .composer: return "Composer / PHP"
         case .python: return "Python"
@@ -88,6 +90,7 @@ enum CategoryType: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .node: return "hexagon.fill"
         case .flutter: return "chevron.right.2"
+        case .unity: return "cube.fill"
         case .gradle: return "gearshape.fill"
         case .composer: return "shippingbox.fill"
         case .python: return "curlybraces"

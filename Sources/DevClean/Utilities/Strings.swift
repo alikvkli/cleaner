@@ -53,6 +53,8 @@ enum Strings {
             return "node_modules dizinleri, npm/yarn/pnpm cache ve build çıktıları"
         case .flutter:
             return "Flutter build cache, pub-cache ve .dart_tool dizinleri"
+        case .unity:
+            return "Proje Library/Temp/obj dizinleri, UPM paket önbelleği ve Unity Hub indirmeleri"
         case .gradle:
             return "Gradle cache, wrapper dağıtımları ve Maven repository"
         case .composer:

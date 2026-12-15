@@ -9,6 +9,7 @@ enum ColorPalette {
         switch category {
         case .node:     return Color.green
         case .flutter:  return Color.blue
+        case .unity:    return Color.primary
         case .gradle:   return Color.orange
         case .composer: return Color.purple
         case .python:   return Color.yellow

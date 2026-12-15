@@ -22,6 +22,7 @@ enum DeepScanService {
         case .python: return pythonModels()
         case .flutter: return flutter() + dartAnalysis()
         case .rust: return versions(".rustup/toolchains", "Rust toolchain", .rust)
+        case .unity: return unityEditors()
         default: return []
         }
     }
@@ -39,6 +40,17 @@ enum DeepScanService {
                 make($0, "Flutter SDK: \($0.lastPathComponent)", "Motor dosyaları — ilk flutter komutunda yeniden indirilir", .medium, .flutter, preselect: false)
             }
         } + versions("fvm/versions", "FVM Flutter sürümü", .flutter)
+    }
+
+    // MARK: Unity
+
+    /// Unity Hub ile kurulmuş Editor sürümleri: hangisini hangi projenin kullandığı bilinemez, hiçbiri seçili gelmez
+    private static func unityEditors() -> [CleanTarget] {
+        ["/Applications/Unity/Hub/Editor", home.appendingPathComponent("Applications/Unity/Hub/Editor").path].flatMap { base in
+            subdirs(URL(fileURLWithPath: base)).compactMap {
+                make($0, "Unity Editor \($0.lastPathComponent)", "Bu sürümü kullanan projeler için Unity Hub'dan yeniden kurulması gerekir", .medium, .unity, preselect: false)
+            }
+        }
     }
 
     // MARK: Gradle / Android

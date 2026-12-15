@@ -8,6 +8,7 @@ enum CategoryRegistry {
     static let allCategories: [CleanCategory] = [
         NodeCategory(),
         FlutterCategory(),
+        UnityCategory(),   // .NET'ten önce: Unity projelerindeki .csproj'lar obj/ eşleşmesini Unity'ye bıraksın
         GradleCategory(),
         ComposerCategory(),
         PythonCategory(),

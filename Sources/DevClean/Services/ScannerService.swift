@@ -21,6 +21,7 @@ actor ScannerService {
         let categoryType: CategoryType
         let directoryName: String
         let markerFile: String?
+        let riskLevel: RiskLevel
     }
 
     /// Tüm kategorileri tara
@@ -88,7 +89,8 @@ actor ScannerService {
                 rules.append(PatternMatchRule(
                     categoryType: category.type,
                     directoryName: pattern.directoryName,
-                    markerFile: pattern.markerFile
+                    markerFile: pattern.markerFile,
+                    riskLevel: pattern.riskLevel
                 ))
             }
         }
@@ -188,7 +190,7 @@ actor ScannerService {
                         size: size,
                         parentProject: parentName,
                         patternName: rule.directoryName,
-                        isSelected: !tracked,
+                        isSelected: !tracked && rule.riskLevel != .high, // yüksek riskli çıktılar elle seçilir
                         isTrackedByGit: tracked,
                         lastUsed: lastUsed
                     )
@@ -267,7 +269,8 @@ actor ScannerService {
         let keyFiles = [
             "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb",
             "Cargo.lock", "pubspec.lock", "Podfile.lock", "Gemfile.lock",
-            "composer.lock", "go.sum", "build.gradle", "Package.swift"
+            "composer.lock", "go.sum", "build.gradle", "Package.swift",
+            "Packages/packages-lock.json", "ProjectSettings/ProjectVersion.txt"
         ]
         for file in keyFiles {
             let fileURL = projectURL.appendingPathComponent(file)

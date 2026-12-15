@@ -37,7 +37,7 @@ enum CleanPolicy {
         ".pyenv/versions", ".konan", "miniconda3", "anaconda3", "miniforge3", "Library/Containers", "Library/Group Containers"
     ].map { home + "/" + $0 } + {
         let temp = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-        return ["/opt/homebrew/share/flutter/bin/cache", "/usr/local/share/flutter/bin/cache", temp.path, temp.deletingLastPathComponent().appendingPathComponent("C").path]
+        return ["/opt/homebrew/share/flutter/bin/cache", "/usr/local/share/flutter/bin/cache", "/Applications/Unity/Hub/Editor", home + "/Applications/Unity/Hub/Editor", temp.path, temp.deletingLastPathComponent().appendingPathComponent("C").path]
     }()
 
     private static let fixed: Set<String> = Set(
