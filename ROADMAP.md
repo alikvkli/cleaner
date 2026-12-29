@@ -35,13 +35,14 @@ Karşılaştırma: CleanMyMac, DevCleaner for Xcode, Pearcleaner/AppCleaner, Dai
 7. **Ayarlar ekranı**: tarama kökleri (~/Developer, ~/Projects), minimum boyut, dil.
 
 ### P2 — Ürün cilası (orta/büyük efor)
-8. **Menü çubuğu widget'ı** (`MenuBarExtra`): CPU/RAM/disk + "Hızlı temizle".
-9. **Disk görselleştirme** (treemap): Large Files görünümüne.
+8. ✅ **Menü çubuğu widget'ı** (`MenuBarExtra`): CPU/RAM/disk + "Hızlı temizle".
+9. ✅ **Disk görselleştirme** (treemap): Large Files görünümüne.
 10. **Zamanlanmış temizlik** (`SMAppService` + haftalık bildirim), eşik aşılınca uyarı.
 11. **Yerelleştirme** (`String Catalog`, EN/TR) ve Sparkle ile otomatik güncelleme, notarization.
 
 ### P3 — Opsiyonel
-12. Duplicate dosya bulucu (hash tabanlı), Homebrew `cleanup`, CLI (`devclean scan --json`).
+12. ✅ Duplicate dosya bulucu (hash tabanlı), ✅ benzer fotoğraflar, ✅ Homebrew `cleanup`, ✅ CLI (`devclean scan --json`).
+13. ✅ Gönderilmemiş kod uyarısı, ✅ projeyi uyut / uyandır, ✅ portlar ve açılışta çalışanlar, ✅ Kısayollar.
 
 ## Kullanıcıya sunulan fark
 Rakiplerin hiçbiri hem **proje bazlı** (node_modules, build) hem **global cache** hem **uygulama kaldırma**yı tek yerde, geliştirici diline göre sunmuyor. P1 maddeleri bu konumu güçlendirir.

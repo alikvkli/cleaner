@@ -48,9 +48,9 @@ enum PortService {
         var found = parsePorts(result.output)
         guard !found.isEmpty else { return [] }
         let pids = found.map { String($0.pid) }.joined(separator: ",")
-        async let details = details(pids)
+        async let processDetails = details(pids)
         async let folders = ShellService.run("lsof", arguments: ["-a", "-p", pids, "-d", "cwd", "-Fpn"], timeout: 30)
-        let info = await details
+        let info = await processDetails
         let cwd = parseFolders((try? await folders)?.output ?? "")
         for i in found.indices {
             if let d = info[found[i].pid] {

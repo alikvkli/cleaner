@@ -6,33 +6,26 @@ enum Main {
     /// (Async main içinde `MainActor.run { App.main() }` ana aktörü sonsuza dek meşgul tutar;
     /// o zaman `Task { @MainActor … }` işleri hiç çalışmaz ve tarama 0'da takılır.)
     static func main() {
-        // `DevClean --scan`: arayüz açmadan, hiçbir şey silmeden tarama sonucunu yazdırır
-        guard CommandLine.arguments.contains("--scan") else { DevCleanApp.main(); return }
-        let done = DispatchSemaphore(value: 0)
-        Task.detached {
-            await printScan()
-            done.signal()
+        // Terminal komutu arayüz açmaz. `DevClean --scan` eski adıdır.
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        let command: [String]
+        if arguments.first == CommandLineTool.flag {
+            command = Array(arguments.dropFirst())
+        } else if arguments.contains("--scan") {
+            command = ["scan"]
+        } else {
+            DevCleanApp.main()
+            return
         }
-        done.wait()
-    }
-
-    private static func printScan() async {
-        let results = await ScannerService().scanAll(categories: CategoryRegistry.allCategories) { _ in }
-        for r in results where r.hasContent {
-            print("\n\(r.categoryType.displayName): \(r.formattedSize) (seçili \(ByteFormatter.format(r.selectedSize)))")
-            let rows = r.targets.filter { $0.size > 0 }.map { ($0.size, $0.isSelected, $0.name, $0.path.path, CleanPolicy.allows($0)) }
-                + r.scannedTargets.map { ($0.size, $0.isSelected, $0.displayName, $0.path.path, CleanPolicy.allowsProject($0.path)) }
-            for row in rows.sorted(by: { $0.0 > $1.0 }) {
-                print("  [\(row.1 ? "x" : " ")] \(ByteFormatter.format(row.0))\t\(row.2)\t\(row.3)\(row.4 ? "" : "  !! silme politikası engelliyor")")
-            }
-        }
-        print("\nToplam: \(ByteFormatter.format(results.reduce(0) { $0 + $1.totalSize })), seçili: \(ByteFormatter.format(results.reduce(0) { $0 + $1.selectedSize }))")
-        print("Docker: \(await DockerService.status()), Tam Disk Erişimi: \(FileSizeService.hasFullDiskAccess())")
+        Task.detached { exit(await CommandLineTool.run(command)) }
+        // Ana kuyruk açık kalır: ana aktöre dönen işler kilitlenmez
+        dispatchMain()
     }
 }
 
 struct DevCleanApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var installMessage: String?
 
     var body: some Scene {
         // Bindable: menü çubuğundan ve menülerden değişen durum sahnelere yansır
@@ -41,6 +34,11 @@ struct DevCleanApp: App {
         WindowGroup(id: "main") {
             MainView(viewModel: delegate.viewModel)
                 .frame(minWidth: 960, minHeight: 640)
+                .alert("Terminal Komutu", isPresented: Binding(get: { installMessage != nil }, set: { if !$0 { installMessage = nil } })) {
+                    Button("Tamam") {}
+                } message: {
+                    Text(installMessage ?? "")
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1220, height: 780)
@@ -52,6 +50,11 @@ struct DevCleanApp: App {
             }
             CommandGroup(after: .toolbar) {
                 Toggle("Menü Çubuğunda Göster", isOn: $menuBar.isShown)
+            }
+            CommandGroup(after: .appSettings) {
+                Button("Terminal Komutunu Kur…") {
+                    installMessage = CommandLineTool.install(executable: Bundle.main.executablePath ?? CommandLine.arguments[0])
+                }
             }
             // ⌘1–⌘8 ile sekmeler arasında geçiş
             CommandMenu("Git") {

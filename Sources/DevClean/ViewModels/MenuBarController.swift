@@ -188,10 +188,14 @@ extension MenuBarController: UNUserNotificationCenterDelegate {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Kısayollar için. SwiftUI kendi temsilcisini kullandığından NSApp.delegate buraya dönüştürülemez.
+    private(set) static weak var current: AppDelegate?
+
     let viewModel = DashboardViewModel()
     private(set) lazy var menuBar = MenuBarController(viewModel: viewModel)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.current = self
         menuBar.start()
         let event = NSAppleEventManager.shared().currentAppleEvent
         let isLogin = event?.eventID == AEEventID(kAEOpenApplication)
