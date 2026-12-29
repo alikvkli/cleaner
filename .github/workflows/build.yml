@@ -1,0 +1,45 @@
+name: Derleme
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Liquid Glass için macOS 26 SDK'sı gerekir
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: XcodeGen kur
+        run: command -v xcodegen || brew install xcodegen
+      - name: Derle
+        run: |
+          xcodebuild -version
+          ./build.sh
+      # Yalnızca okuyan komutlar; hiçbir şey silinmez
+      - name: Terminal komutunu dene
+        timeout-minutes: 5
+        run: |
+          app=build/Build/Products/Release/DevClean.app/Contents/MacOS/DevClean
+          "$app" --cli help
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 2
+          "$app" --cli ports
+          "$app" --cli ports --json | python3 -c '
+          import json, sys
+          found = [p for p in json.load(sys.stdin) if 8765 in p["ports"]]
+          assert found and found[0]["isDevServer"], found'
+          "$app" --cli projects --json | python3 -c '
+          import json, sys
+          print(len(json.load(sys.stdin)), "proje")'
