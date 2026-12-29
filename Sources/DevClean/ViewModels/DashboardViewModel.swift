@@ -8,6 +8,7 @@ final class DashboardViewModel {
 
     // MARK: - State
     var tab: AppTab = .clean
+    var filesMode: FilesMode = .large
     var appState: AppState = .idle
     var scanResults: [ScanResult] = []
     var selectedCategory: CategoryType? = nil
@@ -603,23 +604,60 @@ final class DashboardViewModel {
 
     func trashMapSelection() {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let protection = protection
         // Seçimden sonra korumaya alınmış olabilir; kural taşımadan hemen önce yeniden uygulanır
-        let selected = diskMap.selection.items.filter { DiskMapPolicy.reason($0.path, home: home, protection: protection) == nil }
-        guard !selected.isEmpty, !isBusy else { return }
+        moveToTrash(
+            diskMap.selection.items.map { TrashItem(path: $0.path, name: $0.name, size: $0.size) }, historyLabel: "Haritadan",
+            blockReason: { DiskMapPolicy.reason($0.path, home: home, protection: protection) },
+            completion: { self.diskMap.remove($0) }
+        )
+    }
 
+    // MARK: - Kopya Dosyalar
+
+    let duplicates = DuplicatesModel()
+
+    func startDuplicateScan() { duplicates.start(protection: protection) }
+
+    func trashDuplicates() {
+        let groups = duplicates.groups.filter { !$0.selected.isEmpty }
+        let owner = Dictionary(uniqueKeysWithValues: groups.flatMap { g in g.selectedFiles.map { ($0.path, (g, $0)) } })
+        moveToTrash(
+            groups.flatMap(\.selectedFiles).map { TrashItem(path: $0.path, name: $0.name, size: $0.sharesStorage ? 0 : $0.size) },
+            historyLabel: "Kopya Dosya",
+            blockReason: { item in owner[item.path].flatMap { DuplicateFinder.blockReason($0.1, in: $0.0) } },
+            completion: { self.duplicates.remove($0) }
+        )
+    }
+
+    // MARK: - Çöp Kutusu'na Taşıma
+
+    struct TrashItem: Sendable {
+        let path: String
+        let name: String
+        let size: Int64
+    }
+
+    /// Harita ve kopyalar için ortak akış. `blockReason` her öğe için taşımadan hemen önce sorulur.
+    private func moveToTrash(
+        _ items: [TrashItem], historyLabel: String, blockReason: @escaping @Sendable (TrashItem) -> String?,
+        completion: @escaping (Set<String>) -> Void
+    ) {
+        guard !items.isEmpty, !isBusy else { return }
         showCleaningProgress = true
         cleanFailures = []
-        cleanProgressTotal = selected.count
+        cleanProgressTotal = items.count
         cleanProgressCurrent = 0
         cleanedSize = 0
         appState = .cleaning
 
         Task {
-            var moved: [DiskNode] = []
-            for item in selected {
+            var moved: [TrashItem] = []
+            for item in items {
                 cleanProgressCurrent += 1
                 cleanProgressMessage = "\(item.name) taşınıyor…"
                 let error = await Task.detached { () -> String? in
+                    if let reason = blockReason(item) { return reason }
                     do {
                         try FileManager.default.trashItem(at: URL(fileURLWithPath: item.path), resultingItemURL: nil)
                         return nil
@@ -636,11 +674,11 @@ final class DashboardViewModel {
             if size > 0 {
                 HistoryService.addRecord(
                     freedSize: size, categoryTypes: [.userData],
-                    details: moved.map { "Haritadan (\(ByteFormatter.format($0.size))): \($0.path)" }
+                    details: moved.map { "\(historyLabel) (\(ByteFormatter.format($0.size))): \($0.path)" }
                 )
                 loadHistory()
             }
-            diskMap.remove(Set(moved.map(\.path)))
+            completion(Set(moved.map(\.path)))
             cleanSucceeded = !moved.isEmpty
             appState = .cleaned(size)
             cleanProgressMessage = moved.isEmpty ? "" : "Çöp Kutusu'na taşındı. Yer, çöpü boşaltınca açılır."

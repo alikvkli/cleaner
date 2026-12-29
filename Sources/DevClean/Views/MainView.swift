@@ -84,7 +84,7 @@ struct MainView: View {
         switch viewModel.tab {
         case .clean: return !viewModel.isBusy
         case .apps: return !viewModel.isScanningApps
-        case .files: return !viewModel.isScanningLargeFiles
+        case .files: return viewModel.filesMode == .large ? !viewModel.isScanningLargeFiles : !viewModel.duplicates.isScanning
         case .map: return !viewModel.diskMap.isScanning
         case .junk: return !viewModel.isScanningJunk
         case .history: return false
@@ -95,7 +95,7 @@ struct MainView: View {
         switch viewModel.tab {
         case .clean: viewModel.startScan()
         case .apps: viewModel.startAppsScan()
-        case .files: viewModel.startLargeFilesScan()
+        case .files: if viewModel.filesMode == .large { viewModel.startLargeFilesScan() } else { viewModel.startDuplicateScan() }
         case .map: viewModel.startMapScan()
         case .junk: viewModel.startJunkScan()
         case .history: break

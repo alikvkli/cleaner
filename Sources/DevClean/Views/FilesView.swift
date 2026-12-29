@@ -3,7 +3,35 @@ import SwiftUI
 // MARK: - Dosyalar
 // 100 MB üzeri dosyalar simgeleriyle; dokunmak seçer, panel seçimi toplar.
 
+enum FilesMode: String, CaseIterable, Identifiable {
+    case large = "Büyük Dosyalar"
+    case duplicates = "Kopyalar"
+
+    var id: String { rawValue }
+}
+
 struct FilesView: View {
+    @Bindable var viewModel: DashboardViewModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Picker("Görünüm", selection: $viewModel.filesMode) {
+                ForEach(FilesMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 280)
+            switch viewModel.filesMode {
+            case .large: LargeFilesView(viewModel: viewModel)
+            case .duplicates: DuplicatesView(viewModel: viewModel)
+            }
+        }
+    }
+}
+
+// MARK: - Büyük Dosyalar
+
+private struct LargeFilesView: View {
     var viewModel: DashboardViewModel
     @State private var confirmTrash = false
 
