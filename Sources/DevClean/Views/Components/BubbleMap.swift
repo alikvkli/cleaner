@@ -25,6 +25,8 @@ struct BubbleMap<ID: Hashable>: View {
     /// Sağ tıkla toplu seçim; verilmezse menü çıkmaz
     var toggle: ((ID) -> Void)? = nil
     var toggleTitle = "Toplu Seçimi Değiştir"
+    /// Simgeler birbirinin aynıysa küçük baloncukta simge ve boyut yerine ad yazılır
+    var namesSmallBubbles = false
 
     var body: some View {
         GeometryReader { geo in
@@ -40,7 +42,8 @@ struct BubbleMap<ID: Hashable>: View {
                 ForEach(Array(zip(bubbles, circles)), id: \.0.id) { bubble, circle in
                     BubbleView(
                         bubble: bubble, radius: circle.r, isFocused: focus == bubble.id,
-                        isDimmed: focus != nil && focus != bubble.id, isFlowing: isFlowing, toggle: toggle, toggleTitle: toggleTitle
+                        isDimmed: focus != nil && focus != bubble.id, isFlowing: isFlowing, toggle: toggle, toggleTitle: toggleTitle,
+                        namesWhenSmall: namesSmallBubbles
                     ) {
                         focus = focus == bubble.id ? nil : bubble.id
                     }
@@ -62,6 +65,7 @@ private struct BubbleView<ID: Hashable>: View {
     let isFlowing: Bool
     let toggle: ((ID) -> Void)?
     let toggleTitle: String
+    let namesWhenSmall: Bool
     let action: () -> Void
 
     @State private var isHovering = false
@@ -92,7 +96,22 @@ private struct BubbleView<ID: Hashable>: View {
         }
     }
 
+    @ViewBuilder
     private var label: some View {
+        if namesWhenSmall, radius <= 46 {
+            Text(bubble.title)
+                .font(.system(size: min(12, radius * 0.2 + 5), weight: .semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: radius * 1.65)
+        } else {
+            fullLabel
+        }
+    }
+
+    private var fullLabel: some View {
         VStack(spacing: radius * 0.05) {
             icon
             if radius > 46 {

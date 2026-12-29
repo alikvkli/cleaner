@@ -99,7 +99,8 @@ struct MapView: View {
                 if node.canEnter { withAnimation(.snappy(duration: 0.35)) { map.open(node) } } else { toggle(node) }
             }),
             toggle: { id in folder.children.first { $0.path == id }.map(toggle) },
-            toggleTitle: "Seç veya Bırak"
+            toggleTitle: "Seç veya Bırak",
+            namesSmallBubbles: true
         )
         .id(folder.path)
         .transition(.scale.combined(with: .opacity))
