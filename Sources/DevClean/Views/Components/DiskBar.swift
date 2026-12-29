@@ -29,7 +29,7 @@ struct DiskBar: View {
 
             HStack(spacing: 18) {
                 legend(Color.secondary.opacity(0.55), "Dolu", disk.used - reclaim)
-                if reclaim > 0 { legend(Color.accentColor, "Temizlenecek", reclaim) }
+                if reclaim > 0 { legend(Color.accentColor, "Seçili", reclaim) }
                 legend(Color.primary.opacity(0.12), "Boş", disk.free)
             }
         }
@@ -47,6 +47,8 @@ struct DiskBar: View {
             Text("\(title) \(ByteFormatter.format(size))")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-// MARK: - Temizleme İlerleme Overlay
+// MARK: - Temizleme Ekranı
+// Pencereyi tamamen kaplar: arkada renk karışmaz, tek odak küredir. İlerleme yalnızca sıvıyla anlatılır.
 
 struct ProgressOverlay: View {
     var viewModel: DashboardViewModel
@@ -8,83 +9,94 @@ struct ProgressOverlay: View {
     private var isCleaning: Bool { viewModel.appState == .cleaning }
     private var isComplete: Bool { viewModel.cleanSucceeded && viewModel.cleanFailures.isEmpty }
 
+    /// Yalnızca biten öğeler sayılır; üzerinde çalışılan öğe tamamlanmış görünmez
     private var progress: Double {
-        min(Double(viewModel.cleanProgressCurrent) / Double(max(viewModel.cleanProgressTotal, 1)), 1)
+        let done = max(viewModel.cleanProgressCurrent - 1, 0)
+        return min(Double(done) / Double(max(viewModel.cleanProgressTotal, 1)), 1)
+    }
+
+    var body: some View {
+        ZStack {
+            // Altındaki arayüze tıklamayı da engeller
+            CanvasBackground()
+                .contentShape(Rectangle())
+                .onTapGesture { }
+
+            VStack(spacing: 32) {
+                orb.frame(width: 260, height: 260)
+
+                VStack(spacing: 8) {
+                    Text(title)
+                        .font(.largeTitle.weight(.bold).monospacedDigit())
+                    if !viewModel.cleanProgressMessage.isEmpty {
+                        Text(viewModel.cleanProgressMessage)
+                            .font(.title3)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(isCleaning ? 1 : 6)
+                            .truncationMode(.middle)
+                    }
+                }
+                .frame(maxWidth: 520)
+
+                if !isCleaning {
+                    if !viewModel.cleanFailures.isEmpty { failureReport }
+                    PanelButton(title: "Bitti") { viewModel.dismissCleanReport() }
+                        .keyboardShortcut(.defaultAction)
+                        .frame(width: 220)
+                }
+            }
+            .padding(32)
+        }
+        .animation(.snappy(duration: 0.35), value: isCleaning)
+        .transition(.opacity)
+    }
+
+    private var orb: some View {
+        Orb(
+            color: isCleaning ? ColorPalette.idle : (isComplete ? ColorPalette.clean : Color.orange),
+            level: isCleaning ? 1 - progress : 1, isFlowing: isCleaning
+        ) {
+            if isCleaning {
+                VStack(spacing: 2) {
+                    Text("%\(Int((progress * 100).rounded()))")
+                        .font(.system(size: 54, weight: .bold).monospacedDigit())
+                        .contentTransition(.numericText())
+                    if viewModel.cleanedSize > 0 {
+                        Text(ByteFormatter.format(viewModel.cleanedSize)).font(.title3.monospacedDigit())
+                    }
+                }
+            } else {
+                Image(systemName: isComplete ? "checkmark" : "exclamationmark")
+                    .font(.system(size: 84, weight: .bold))
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var title: String {
         if isCleaning { return "Temizleniyor" }
-        if isComplete { return "Temizlik tamamlandı" }
-        return viewModel.cleanSucceeded ? "Bazı öğeler temizlenemedi" : "Temizlenemedi"
-    }
-
-    var body: some View {
-        OverlayPanel(width: viewModel.cleanFailures.isEmpty ? 360 : 440) {
-            // Temizlik ilerledikçe küredeki sıvı boşalır
-            Orb(
-                color: isCleaning ? ColorPalette.idle : (isComplete ? ColorPalette.clean : Color.orange),
-                level: isCleaning ? 1 - progress : 1, isFlowing: isCleaning
-            ) {
-                if isCleaning {
-                    Text("%\(Int((progress * 100).rounded()))")
-                        .font(.system(size: 38, weight: .bold).monospacedDigit())
-                } else {
-                    Image(systemName: isComplete ? "checkmark" : "exclamationmark")
-                        .font(.system(size: 54, weight: .bold))
-                }
-            }
-            .frame(width: 170, height: 170)
-            .padding(.bottom, 8)
-
-            VStack(spacing: 4) {
-                Text(title)
-                    .font(.title2.weight(.bold))
-                Text(viewModel.cleanProgressMessage)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(6)
-                    .multilineTextAlignment(.center)
-            }
-
-            if !isCleaning {
-                if !viewModel.cleanFailures.isEmpty { failureReport }
-                doneButton
-            } else if viewModel.cleanProgressTotal > 0 {
-                StepProgress(
-                    done: viewModel.cleanProgressCurrent,
-                    total: viewModel.cleanProgressTotal,
-                    size: viewModel.cleanedSize
-                )
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: isCleaning)
+        guard viewModel.cleanSucceeded else { return "Temizlenemedi" }
+        guard viewModel.cleanFailures.isEmpty else { return "Bazı öğeler temizlenemedi" }
+        return viewModel.cleanedSize > 0
+            ? "\(ByteFormatter.format(viewModel.cleanedSize)) temizlendi" : "Temizlik tamamlandı"
     }
 
     private var failureReport: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("\(viewModel.cleanFailures.count) öğe tamamen temizlenemedi")
-                .font(.subheadline.weight(.semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(viewModel.cleanFailures) { failure in
-                        Text(failure.name).font(.caption.weight(.medium))
-                        Text(failure.message).font(.caption2).foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(viewModel.cleanFailures) { failure in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(failure.name).font(.callout.weight(.medium))
+                        Text(failure.message).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 180)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private var doneButton: some View {
-        Button { viewModel.dismissCleanReport() } label: {
-            Text("Bitti").frame(maxWidth: .infinity)
-        }
-        .panelButton(prominent: true)
-        .controlSize(.large)
-        .keyboardShortcut(.defaultAction)
+        .frame(width: 440)
+        .frame(maxHeight: 170)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

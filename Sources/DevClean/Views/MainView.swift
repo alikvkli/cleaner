@@ -40,6 +40,7 @@ struct MainView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.large)
+                .disabled(viewModel.showCleaningProgress)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { showStatus.toggle() } label: {

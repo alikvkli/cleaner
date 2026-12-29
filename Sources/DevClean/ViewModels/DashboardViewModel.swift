@@ -233,7 +233,8 @@ final class DashboardViewModel {
 
     // MARK: - Temizleme
 
-    func startClean() {
+    /// - Parameter skipping: Seçili olduğu halde onay ekranında dışarıda bırakılan öğeler; seçimleri korunur
+    func startClean(skipping: Set<UUID> = []) {
         showCleanConfirm = false
         showCleaningProgress = true
         cleanFailures = []
@@ -242,15 +243,24 @@ final class DashboardViewModel {
         cleanedSize = 0
 
         // Hangi hedeflerin temizleneceğini filtrele
-        let targetsToClean: [ScanResult]
+        var targetsToClean: [ScanResult]
         if let categoryToClean {
             targetsToClean = scanResults.filter { $0.categoryType == categoryToClean }
         } else {
             targetsToClean = scanResults
         }
+        for r in targetsToClean.indices {
+            for i in targetsToClean[r].targets.indices where skipping.contains(targetsToClean[r].targets[i].id) {
+                targetsToClean[r].targets[i].isSelected = false
+            }
+            for i in targetsToClean[r].scannedTargets.indices where skipping.contains(targetsToClean[r].scannedTargets[i].id) {
+                targetsToClean[r].scannedTargets[i].isSelected = false
+            }
+        }
+        let plan = targetsToClean
 
         Task {
-            let report = await cleaner.clean(results: targetsToClean) { progress in
+            let report = await cleaner.clean(results: plan) { progress in
                 Task { @MainActor in
                     self.handleCleanProgress(progress)
                 }
@@ -260,20 +270,21 @@ final class DashboardViewModel {
             self.cleanFailures = report.failures
             self.cleanSucceeded = report.freed > 0 || report.trashed > 0
             self.appState = .cleaned(report.freed)
-            self.cleanProgressMessage = "\(ByteFormatter.format(report.freed)) silindi.\n"
-                + (report.trashed > 0 ? "\(ByteFormatter.format(report.trashed)) Çöp Kutusu'na taşındı; çöp boşaltılınca yer açar.\n" : "")
-                + "Diskte boş alan: "
-                + "\(ByteFormatter.format(report.freeBefore)) → \(ByteFormatter.format(report.freeAfter))"
+            // Boş alan, uygulamanın her yerindeki aynı ölçümden okunur
+            self.refreshDiskStats()
+            let free = self.diskStats.map { "Şimdi \(ByteFormatter.format($0.free)) boş alanın var." } ?? ""
+            self.cleanProgressMessage = (report.trashed > 0
+                ? "\(ByteFormatter.format(report.trashed)) Çöp Kutusu'na taşındı; çöpü boşaltınca yer açar.\n" : "") + free
 
             // Yalnızca gerçekten silinenler geçmişe yazılır
             if report.freed > 0 || report.trashed > 0 {
-                let cleaned = targetsToClean.filter { $0.selectedSize > 0 }.map(\.categoryType)
+                let cleaned = plan.filter { $0.selectedSize > 0 }.map(\.categoryType)
                 HistoryService.addRecord(freedSize: report.freed, categoryTypes: cleaned, details: report.details)
                 self.loadHistory()
             }
 
             // Silinenler listeden çıkarılır; tüm diski baştan taramaya gerek yok
-            self.applyCleanReport(report, attempted: Set(targetsToClean.map(\.categoryType)))
+            self.applyCleanReport(report, attempted: Set(plan.map(\.categoryType)), skipped: skipping)
             self.refreshPerformanceStats()
 
             // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
@@ -286,7 +297,7 @@ final class DashboardViewModel {
     /// Temizlik sonucunu mevcut tarama sonuçlarına uygular:
     /// silinenler (ve silinen klasörlerin altında kalan satırlar) çıkarılır,
     /// kısmen silinenlerin boyutu düşülür, başarısız olanların seçimi kaldırılır.
-    private func applyCleanReport(_ report: CleanReport, attempted: Set<CategoryType>) {
+    private func applyCleanReport(_ report: CleanReport, attempted: Set<CategoryType>, skipped: Set<UUID>) {
         let removedPaths: [String] = scanResults.flatMap { result in
             result.targets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
                 + result.scannedTargets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
@@ -305,13 +316,13 @@ final class DashboardViewModel {
                     result.targets[j].size = max(0, result.targets[j].size - freed)
                 }
                 // Silinemeyenler tekrar denenmesin diye seçimden çıkar
-                if attempted.contains(result.categoryType) { result.targets[j].isSelected = false }
+                if attempted.contains(result.categoryType), !skipped.contains(result.targets[j].id) { result.targets[j].isSelected = false }
             }
             for j in result.scannedTargets.indices {
                 if let freed = report.partialFreed[result.scannedTargets[j].id] {
                     result.scannedTargets[j].size = max(0, result.scannedTargets[j].size - freed)
                 }
-                if attempted.contains(result.categoryType) { result.scannedTargets[j].isSelected = false }
+                if attempted.contains(result.categoryType), !skipped.contains(result.scannedTargets[j].id) { result.scannedTargets[j].isSelected = false }
             }
 
             result.totalSize = result.targets.reduce(0) { $0 + $1.size }
@@ -336,7 +347,9 @@ final class DashboardViewModel {
         case .cleaned(let path, let freed):
             cleanedSize += freed
             let shortPath = (path as NSString).lastPathComponent
-            cleanProgressMessage = "\(shortPath) temizlendi — \(ByteFormatter.format(freed))"
+            // Son öğeden sonra servis disk alanını ölçer; ekran bitmiş gibi görünmesin
+            cleanProgressMessage = cleanProgressCurrent >= cleanProgressTotal
+                ? "Disk alanı ölçülüyor…" : "\(shortPath) temizlendi"
 
         case .error(_, let message):
             cleanProgressMessage = message
@@ -551,8 +564,8 @@ final class DashboardViewModel {
             let failed = selected.count - deleted.count
             let trashed = deleted.contains { $0.group.movesToTrash }
             cleanProgressMessage = failed == 0
-                ? (trashed ? "\(ByteFormatter.format(freed)) temizlendi. Çöp Kutusu'na taşınanlar, çöpü boşaltınca yer açar."
-                           : "\(ByteFormatter.format(freed)) temizlendi.")
+                ? (trashed ? "Çöp Kutusu'na taşınanlar, çöpü boşaltınca yer açar."
+                           : "")
                 : "\(failed) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) temizlendi."
 
 

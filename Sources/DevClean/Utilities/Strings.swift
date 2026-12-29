@@ -31,11 +31,6 @@ enum Strings {
     }
 
     // MARK: - Temizleme
-    static let cleanConfirmTitle = "Temizleme Onayı"
-    static let cleanConfirmMessage = "Seçilen dosyalar kalıcı olarak silinecek. Bu işlem geri alınamaz."
-    static let cleanHighRiskWarning = "Bu öğelerde silinen veriler geri getirilemeyebilir. Devam etmek için onaylayın:"
-    static let cancel = "İptal"
-    static let confirmClean = "Temizle"
     static let cleaning = "Temizleniyor..."
     static func cleaningFile(_ path: String) -> String {
         "\(path) siliniyor..."

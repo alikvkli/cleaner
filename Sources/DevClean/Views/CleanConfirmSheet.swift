@@ -1,177 +1,205 @@
 import SwiftUI
 
-// MARK: - Temizleme Onay Sheet
+// MARK: - Temizleme Onayı
+// Kategoriye göre değil sonuca göre gruplar: ne yeniden oluşur, ne geri alınabilir, ne tamamen gider.
+// Geri getirilemeyen öğeler, kullanıcı bu ekranda açıkça istemedikçe silinmez.
 
 struct CleanConfirmSheet: View {
     var viewModel: DashboardViewModel
     @Environment(\.dismiss) private var dismiss
-
-    // Yüksek riskli öğeler için ayrı onay
-    @State private var confirmHighRisk = false
+    @State private var includePermanent = false
 
     var body: some View {
-        VStack(spacing: 18) {
-            header
-            breakdown
-            if hasHighRiskTargets { highRiskWarning }
-            buttons
+        let plan = CleanPlan(results: scope)
+        let size = plan.size(includingPermanent: includePermanent)
+
+        VStack(spacing: 20) {
+            header(plan, size: size)
+            if plan.rowCount > 7 {
+                // Kaydırma çubuğu görünür kalır; aşağıda öğe olduğu gizlenmez
+                ScrollView { groups(plan).padding(.trailing, 12) }
+                    .scrollIndicators(.visible)
+                    .frame(height: 360)
+            } else {
+                groups(plan)
+            }
+            footer(plan, size: size)
         }
-        .padding(24)
-        .frame(width: 460)
+        .padding(28)
+        .frame(width: 480)
     }
 
-    // MARK: - Başlık
-
-    private var header: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "trash.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(.red)
-                .frame(width: 60, height: 60)
-                .background(Color.red.opacity(0.14), in: Circle())
-                .padding(.bottom, 4)
-                .accessibilityHidden(true)
-
-            Text(Strings.cleanConfirmTitle)
-                .font(.title2.weight(.semibold))
-
-            Text(Strings.cleanConfirmMessage)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
+    private var scope: [ScanResult] {
+        guard let type = viewModel.categoryToClean else { return viewModel.categoriesWithContent }
+        return viewModel.categoriesWithContent.filter { $0.categoryType == type }
     }
 
-    // MARK: - Döküm
+    // MARK: - Başlık: sıvı, silinecek kısmı gösterir
 
-    private var breakdown: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(categoriesToDisplay.filter { $0.selectedSize > 0 }) { result in
-                        HStack(spacing: 12) {
-                            CategoryBadge(type: result.categoryType, size: 26)
-                            Text(result.categoryType.displayName)
-                            Spacer()
-                            Text(ByteFormatter.format(result.selectedSize))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
-                    }
+    private func header(_ plan: CleanPlan, size: Int64) -> some View {
+        let all = plan.size(includingPermanent: true)
+        return VStack(spacing: 14) {
+            Orb(color: ColorPalette.idle, level: all > 0 ? Double(size) / Double(all) : 0) {
+                Image(systemName: "trash").font(.system(size: 34, weight: .medium))
+            }
+            .frame(width: 100, height: 100)
+            .accessibilityHidden(true)
+
+            VStack(spacing: 4) {
+                Text(size > 0 ? "\(ByteFormatter.format(size)) temizlensin mi?" : "Silinecek öğe yok")
+                    .font(.title.weight(.bold).monospacedDigit())
+                    .contentTransition(.numericText())
+                Text(summary(plan))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .animation(.snappy(duration: 0.3), value: size)
+    }
+
+    private func summary(_ plan: CleanPlan) -> String {
+        if includePermanent, !plan.permanent.isEmpty { return "Bazı öğeler geri getirilemeyecek şekilde silinecek." }
+        if plan.regenerates.isEmpty, plan.trash.isEmpty { return "Seçtiklerin geri getirilemez; silmek için aşağıdan izin ver." }
+        return plan.trash.isEmpty ? "Kişisel dosyalarına dokunulmaz." : "Çöp Kutusu'na gidenleri istersen geri alabilirsin."
+    }
+
+    // MARK: - Gruplar
+
+    private func groups(_ plan: CleanPlan) -> some View {
+        VStack(spacing: 12) {
+            if !plan.regenerates.isEmpty {
+                group("Yeniden oluşur", "Gerektiğinde uygulamalar kendisi oluşturur veya indirir.",
+                      "arrow.triangle.2.circlepath", ColorPalette.clean, plan.regenerates)
+            }
+            if !plan.trash.isEmpty {
+                group("Çöp Kutusu'na taşınır", "Yer, Çöp Kutusu'nu boşaltınca açılır.",
+                      "trash", ColorPalette.idle, plan.trash)
+            }
+            if !plan.permanent.isEmpty {
+                group("Geri getirilemez", includePermanent ? "Kalıcı olarak silinecek." : "Açmazsan silinmez.",
+                      "exclamationmark.triangle", .orange, plan.permanent, isDimmed: !includePermanent) {
+                    Toggle("Geri getirilemeyenleri de sil", isOn: $includePermanent)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
                 }
-                .padding(.vertical, 6)
             }
-            .frame(maxHeight: 200)
-
-            Divider().padding(.horizontal, 16)
-
-            HStack {
-                Text("Toplam silinecek")
-                Spacer()
-                Text(ByteFormatter.format(totalSelectedSize)).monospacedDigit()
-            }
-            .font(.headline)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
-        .background(Color.primary.opacity(0.05), in: panelShape)
     }
 
-    // MARK: - Yüksek risk uyarısı
-
-    private var highRiskWarning: some View {
+    private func group<Trailing: View>(
+        _ title: String, _ note: String, _ icon: String, _ color: Color, _ rows: [CleanPlan.Row],
+        isDimmed: Bool = false, @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+    ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(Strings.cleanHighRiskWarning, systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.red)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(reviewScannedTargets) { item in
-                        Text("\(item.isTrackedByGit ? "Git'te kayıtlı: " : "")\(item.parentProject)/\(item.patternName) (\(ByteFormatter.format(item.size)))")
-                    }
-                    ForEach(highRiskTargets) { target in
-                        Text("\(target.name) (\(ByteFormatter.format(target.size)))")
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(color)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.headline)
+                    Text(note).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                trailing()
+            }
+            VStack(spacing: 8) {
+                ForEach(rows) { row in
+                    HStack(spacing: 12) {
+                        Text(row.name)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                        Text(ByteFormatter.format(row.size))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .font(.caption)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 140)
-
-            Toggle("Bu verilerin kaybolabileceğini biliyorum", isOn: $confirmHighRisk)
-                .toggleStyle(.checkbox)
-                .font(.callout.weight(.medium))
+            .padding(.leading, 36)
+            .opacity(isDimmed ? 0.5 : 1)
         }
         .padding(16)
-        .background(Color.red.opacity(0.10), in: panelShape)
+        .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: - Düğmeler
 
-    private var buttons: some View {
-        HStack(spacing: 10) {
-            Button { dismiss() } label: {
-                Text(Strings.cancel).frame(maxWidth: .infinity)
+    private func footer(_ plan: CleanPlan, size: Int64) -> some View {
+        VStack(spacing: 12) {
+            if includePermanent && plan.needsPassword {
+                Label("Sistem öğeleri için yönetici parolan istenecek.", systemImage: "lock")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .panelButton()
-            .keyboardShortcut(.escape)
-
-            Button {
-                viewModel.startClean()
-                dismiss()
-            } label: {
-                Text(Strings.confirmClean).frame(maxWidth: .infinity)
+            HStack(spacing: 10) {
+                PanelButton(title: "Vazgeç", prominent: false) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                PanelButton(title: "Temizle") {
+                    viewModel.startClean(skipping: includePermanent ? [] : Set(plan.permanent.map(\.id)))
+                    dismiss()
+                }
+                .tint(includePermanent && !plan.permanent.isEmpty ? Color.red : Color.accentColor)
+                .keyboardShortcut(.defaultAction)
+                .disabled(size == 0)
             }
-            .panelButton(prominent: true)
-            .tint(.red)
-            .disabled(hasHighRiskTargets && !confirmHighRisk)
-            .keyboardShortcut(.return)
-        }
-        .controlSize(.extraLarge)
-    }
-
-    private var panelShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-    }
-
-    // MARK: - Computed
-
-    private var categoriesToDisplay: [ScanResult] {
-        if let categoryType = viewModel.categoryToClean {
-            return viewModel.categoriesWithContent.filter { $0.categoryType == categoryType }
-        } else {
-            return viewModel.categoriesWithContent
         }
     }
+}
 
-    private var totalSelectedSize: Int64 {
-        if let categoryType = viewModel.categoryToClean {
-            return viewModel.result(for: categoryType)?.selectedSize ?? 0
-        } else {
-            return viewModel.totalSelectedSize
+// MARK: - Temizlik Planı
+
+/// Seçili öğeleri, silinince başlarına ne geleceğine göre ayırır
+struct CleanPlan {
+    struct Row: Identifiable {
+        let id: UUID
+        let name: String
+        let size: Int64
+    }
+
+    /// Kategori başına tek satır; tek tek görmek onay için gerekmez
+    private(set) var regenerates: [Row] = []
+    private(set) var trash: [Row] = []
+    private(set) var permanent: [Row] = []
+    private(set) var needsPassword = false
+
+    var rowCount: Int { regenerates.count + trash.count + permanent.count }
+
+    init(results: [ScanResult]) {
+        for result in results {
+            var safeSize: Int64 = 0
+            for t in result.targets where t.isSelected && t.exists && t.size > 0 {
+                let row = Row(id: t.id, name: t.name, size: t.size)
+                if t.action == .trashItem {
+                    trash.append(row)
+                } else if t.riskLevel == .high {
+                    permanent.append(row)
+                    if case .admin = t.action { needsPassword = true }
+                } else {
+                    safeSize += t.size
+                }
+            }
+            for s in result.scannedTargets where s.isSelected {
+                let row = Row(id: s.id, name: "\(s.parentProject)/\(s.patternName)", size: s.size)
+                if s.isTrackedByGit {
+                    trash.append(row)
+                } else if s.needsReview {
+                    permanent.append(row)
+                } else {
+                    safeSize += s.size
+                }
+            }
+            if safeSize > 0 {
+                regenerates.append(Row(id: result.id, name: result.categoryType.displayName, size: safeSize))
+            }
         }
+        regenerates.sort { $0.size > $1.size }
+        trash.sort { $0.size > $1.size }
+        permanent.sort { $0.size > $1.size }
     }
 
-    private var reviewScannedTargets: [ScannedTarget] {
-        categoriesToDisplay.flatMap(\.scannedTargets).filter { $0.isSelected && $0.needsReview }
-    }
-
-    private var hasHighRiskTargets: Bool {
-        !highRiskTargets.isEmpty || !reviewScannedTargets.isEmpty
-    }
-
-    private var highRiskTargets: [CleanTarget] {
-        let results: [ScanResult]
-        if let categoryType = viewModel.categoryToClean {
-            results = viewModel.scanResults.filter { $0.categoryType == categoryType }
-        } else {
-            results = viewModel.scanResults
-        }
-        return results
-            .flatMap(\.targets)
-            .filter { $0.isSelected && $0.riskLevel == .high && $0.exists && $0.size > 0 }
+    func size(includingPermanent: Bool) -> Int64 {
+        (regenerates + trash + (includingPermanent ? permanent : [])).reduce(0) { $0 + $1.size }
     }
 }

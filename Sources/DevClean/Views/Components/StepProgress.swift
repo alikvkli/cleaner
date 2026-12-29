@@ -1,29 +1,5 @@
 import SwiftUI
 
-// MARK: - Overlay Paneli
-// Tarama ve temizleme sırasında arayüzü kilitleyen ortak cam panel.
-
-struct OverlayPanel<Content: View>: View {
-    var width: CGFloat = 320
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ZStack {
-            // Hafif karartma; tıklamaları yutar
-            Color.black.opacity(0.22)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { }
-
-            VStack(spacing: 18) { content }
-                .padding(28)
-                .frame(width: width)
-                .glassPanel(cornerRadius: 34)
-        }
-        .transition(.opacity)
-    }
-}
-
 /// "3 / 17 … 1,2 GB" satırıyla birlikte ilerleme çubuğu
 struct StepProgress: View {
     let done: Int
