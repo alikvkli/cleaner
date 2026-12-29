@@ -1,11 +1,14 @@
 import Foundation
 import Observation
 
-// MARK: - Kopya Dosya Durumu
+// MARK: - Kopya Dosya ve Benzer Fotoğraf Durumu
 
 @Observable
 @MainActor
 final class DuplicatesModel {
+    enum Kind { case exactCopies, similarPhotos }
+
+    let kind: Kind
     private(set) var groups: [DuplicateGroup] = []
     private(set) var isScanning = false
     private(set) var hasScanned = false
@@ -22,6 +25,8 @@ final class DuplicatesModel {
     @ObservationIgnored private var task: Task<Outcome?, Never>?
     @ObservationIgnored private var scanID = 0
 
+    init(kind: Kind) { self.kind = kind }
+
     var extraSize: Int64 { groups.reduce(0) { $0 + $1.extraSize } }
     var selectedSize: Int64 { groups.reduce(0) { $0 + $1.selectedSize } }
     var selectedCount: Int { groups.reduce(0) { $0 + $1.selected.count } }
@@ -33,16 +38,21 @@ final class DuplicatesModel {
         total = 0
         scanID += 1
         let id = scanID
-        let home = FileManager.default.homeDirectoryForCurrentUser
+        let home = FileManager.default.homeDirectoryForCurrentUser, isPhotos = kind == .similarPhotos
         let work = Task.detached(priority: .userInitiated) { () -> Outcome? in
-            let scanned = DuplicateFinder.candidates(in: DuplicateFinder.folders.map { home.appendingPathComponent($0) }, protection: protection)
-            let groups = DuplicateFinder.groups(scanned.files, progress: { done, total in
+            let roots = (isPhotos ? PhotoFinder.folders : DuplicateFinder.folders).map { home.appendingPathComponent($0) }
+            let scanned = isPhotos
+                ? DuplicateFinder.candidates(in: roots, protection: protection, minSize: PhotoFinder.minSize, extensions: PhotoFinder.extensions)
+                : DuplicateFinder.candidates(in: roots, protection: protection)
+            let report: @Sendable (Int, Int) -> Void = { done, total in
                 Task { @MainActor in
                     guard self.scanID == id, self.isScanning else { return }
                     self.compared = max(self.compared, done)
                     self.total = total
                 }
-            })
+            }
+            let groups = isPhotos ? await PhotoFinder.groups(scanned.files, progress: report)
+                : DuplicateFinder.groups(scanned.files, progress: report)
             return Task.isCancelled ? nil : Outcome(scanned: scanned, groups: groups)
         }
         task = work

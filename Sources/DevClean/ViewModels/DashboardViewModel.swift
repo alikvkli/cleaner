@@ -657,18 +657,19 @@ final class DashboardViewModel {
 
     // MARK: - Kopya Dosyalar
 
-    let duplicates = DuplicatesModel()
+    let duplicates = DuplicatesModel(kind: .exactCopies)
+    let photos = DuplicatesModel(kind: .similarPhotos)
 
-    func startDuplicateScan() { duplicates.start(protection: protection) }
+    func startScan(_ model: DuplicatesModel) { model.start(protection: protection) }
 
-    func trashDuplicates() {
-        let groups = duplicates.groups.filter { !$0.selected.isEmpty }
+    func trashSelection(of model: DuplicatesModel) {
+        let groups = model.groups.filter { !$0.selected.isEmpty }
         let owner = Dictionary(uniqueKeysWithValues: groups.flatMap { g in g.selectedFiles.map { ($0.path, (g, $0)) } })
         moveToTrash(
             groups.flatMap(\.selectedFiles).map { TrashItem(path: $0.path, name: $0.name, size: $0.sharesStorage ? 0 : $0.size) },
-            historyLabel: "Kopya Dosya",
+            historyLabel: model.kind == .similarPhotos ? "Benzer Fotoğraf" : "Kopya Dosya",
             blockReason: { item in owner[item.path].flatMap { DuplicateFinder.blockReason($0.1, in: $0.0) } },
-            completion: { self.duplicates.remove($0) }
+            completion: { model.remove($0) }
         )
     }
 

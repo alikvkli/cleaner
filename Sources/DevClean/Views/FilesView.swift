@@ -6,6 +6,7 @@ import SwiftUI
 enum FilesMode: String, CaseIterable, Identifiable {
     case large = "Büyük Dosyalar"
     case duplicates = "Kopyalar"
+    case photos = "Benzer Fotoğraflar"
 
     var id: String { rawValue }
 }
@@ -18,7 +19,8 @@ struct FilesView: View {
             ModePicker(selection: $viewModel.filesMode)
             switch viewModel.filesMode {
             case .large: LargeFilesView(viewModel: viewModel)
-            case .duplicates: DuplicatesView(viewModel: viewModel)
+            case .duplicates: DuplicatesView(viewModel: viewModel, model: viewModel.duplicates)
+            case .photos: DuplicatesView(viewModel: viewModel, model: viewModel.photos)
             }
         }
     }

@@ -1,14 +1,16 @@
 import SwiftUI
 
-// MARK: - Kopya Dosyalar
+// MARK: - Kopya Dosyalar ve Benzer Fotoğraflar
 // Her karo bir içerik; panel o içeriğin nerelerde durduğunu gösterir. En az bir kopya hep kalır.
 
 struct DuplicatesView: View {
     var viewModel: DashboardViewModel
+    let model: DuplicatesModel
     @State private var focus: String?
     @State private var confirmTrash = false
 
-    private var model: DuplicatesModel { viewModel.duplicates }
+    private var isPhotos: Bool { model.kind == .similarPhotos }
+    private var noun: String { isPhotos ? "fotoğraf" : "kopya" }
 
     var body: some View {
         Group {
@@ -19,20 +21,20 @@ struct DuplicatesView: View {
             } else if model.groups.isEmpty {
                 empty
             } else {
-                CanvasLayout { grid } panel: {
+                CanvasLayout { canvas } panel: {
                     if let group = model.groups.first(where: { $0.id == focus }) { groupPanel(group) } else { summaryPanel }
                 }
             }
         }
         .onChange(of: model.isScanning) { _, _ in focus = nil }
         .confirmationDialog(
-            "\(model.selectedCount) kopya Çöp Kutusu'na taşınsın mı?",
+            "\(model.selectedCount) \(noun) Çöp Kutusu'na taşınsın mı?",
             isPresented: $confirmTrash, titleVisibility: .visible
         ) {
-            Button("Çöp Kutusu'na Taşı", role: .destructive) { viewModel.trashDuplicates() }
+            Button("Çöp Kutusu'na Taşı", role: .destructive) { viewModel.trashSelection(of: model) }
             Button("Vazgeç", role: .cancel) {}
         } message: {
-            Text("Her dosyanın en az bir kopyası yerinde kalır. Yer, Çöp Kutusu'nu boşalttığında açılır; o zamana kadar geri alabilirsin.")
+            Text((isPhotos ? "Fotoğraflar birbirinin aynısı değil, benzeri. Her gruptan en az biri kalır." : "Her dosyanın en az bir kopyası yerinde kalır.") + " Yer, Çöp Kutusu'nu boşalttığında açılır; o zamana kadar geri alabilirsin.")
         }
     }
 
@@ -43,8 +45,10 @@ struct DuplicatesView: View {
             OrbStage(
                 color: hasUnreadable ? ColorPalette.idle : ColorPalette.clean, level: hasUnreadable ? 0.5 : 1,
                 icon: hasUnreadable ? "lock.fill" : "checkmark",
-                title: hasUnreadable ? "Bazı klasörlere bakılamadı" : "Kopya dosya yok",
-                message: "\(model.scanned.files.count) dosya incelendi, içeriği aynı olan bulunamadı."
+                title: hasUnreadable ? "Bazı klasörlere bakılamadı" : isPhotos ? "Benzer fotoğraf yok" : "Kopya dosya yok",
+                message: isPhotos
+                    ? "\(model.scanned.files.count) fotoğraf incelendi. Fotoğraflar uygulamasının kitaplığına bakılmaz."
+                    : "\(model.scanned.files.count) dosya incelendi, içeriği aynı olan bulunamadı."
             )
             VStack(spacing: 14) {
                 if !skippedNote.isEmpty {
@@ -69,17 +73,19 @@ struct DuplicatesView: View {
 
     private var idle: some View {
         VStack(spacing: 34) {
-            Button { viewModel.startDuplicateScan() } label: {
+            Button { viewModel.startScan(model) } label: {
                 Orb(color: ColorPalette.idle, level: 0.5) {
-                    Text("Kopyaları Bul").font(.system(size: 34, weight: .bold))
+                    Text(isPhotos ? "Benzerleri Bul" : "Kopyaları Bul").font(.system(size: 34, weight: .bold))
                 }
                 .frame(width: 300, height: 300)
             }
             .buttonStyle(OrbButtonStyle())
             .keyboardShortcut(.defaultAction)
             VStack(spacing: 8) {
-                Text("Aynı dosya kaç yerde?").font(.largeTitle.weight(.bold))
-                Text("Yalnızca içeriği bire bir aynı olan 1 MB üzeri dosyalar bulunur. Proje klasörlerine girilmez.")
+                Text(isPhotos ? "Aynı kareden kaç tane var?" : "Aynı dosya kaç yerde?").font(.largeTitle.weight(.bold))
+                Text(isPhotos
+                     ? "Klasörlerindeki fotoğraflara bakılır; Fotoğraflar uygulamasının kitaplığına girilmez."
+                     : "Yalnızca içeriği bire bir aynı olan 1 MB üzeri dosyalar bulunur. Proje klasörlerine girilmez.")
                     .font(.title3)
                     .foregroundStyle(.secondary)
             }
@@ -91,14 +97,44 @@ struct DuplicatesView: View {
         VStack(spacing: 24) {
             OrbStage(
                 color: ColorPalette.idle, level: model.total > 0 ? Double(model.compared) / Double(model.total) : 0.1,
-                icon: "doc.on.doc", title: model.total > 0 ? "Karşılaştırılıyor…" : "Dosyalara bakılıyor…",
-                message: model.total > 0 ? "\(model.compared) / \(model.total) dosya" : "Aynı boyuttaki dosyalar aranıyor.",
+                icon: isPhotos ? "photo.on.rectangle" : "doc.on.doc", title: model.total > 0 ? "Karşılaştırılıyor…" : "Dosyalara bakılıyor…",
+                message: model.total > 0 ? "\(model.compared) / \(model.total) \(isPhotos ? "fotoğraf" : "dosya")" : "Klasörlerin geziliyor.",
                 isFlowing: true
             )
             PanelButton(title: "Durdur", prominent: false) { model.cancel() }
                 .keyboardShortcut(.cancelAction)
                 .frame(width: 220)
                 .padding(.bottom, 40)
+        }
+    }
+
+    @ViewBuilder
+    private var canvas: some View {
+        if isPhotos, let group = model.groups.first(where: { $0.id == focus }) {
+            // Karar vermek için kareler yan yana ve büyük gösterilir
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 12)], spacing: 12) {
+                    ForEach(group.files) { file in
+                        PhotoTile(
+                            path: file.path, title: file.name,
+                            detail: (group.selected.contains(file.path) ? "Taşınacak · " : "Kalacak · ") + ByteFormatter.format(file.size),
+                            isSelected: group.selected.contains(file.path), height: 240
+                        ) { model.toggle(file.path, in: group.id) }
+                    }
+                }
+                .padding(24)
+            }
+        } else if isPhotos {
+            TileGrid {
+                ForEach(model.groups) { group in
+                    PhotoTile(
+                        path: group.original.path, title: group.original.name,
+                        detail: "\(group.files.count) benzer · \(ByteFormatter.format(group.extraSize))", isSelected: false
+                    ) { focus = group.id }
+                }
+            }
+        } else {
+            grid
         }
     }
 
@@ -120,21 +156,22 @@ struct DuplicatesView: View {
         PanelScaffold {
             PanelTotal(
                 caption: "Seçili", value: ByteFormatter.format(model.selectedSize),
-                note: "Fazla kopyalar toplam \(ByteFormatter.format(model.extraSize)) kaplıyor"
+                note: "\(isPhotos ? "Benzerler" : "Fazla kopyalar") toplam \(ByteFormatter.format(model.extraSize)) kaplıyor"
             )
         } content: {
             FolderAccessNotice(paths: model.scanned.unreadable)
-            PanelSection(title: "\(model.groups.count) dosyanın kopyası var", note: "Hangilerinin kalacağını görmek için bir dosya seç.") {
+            PanelSection(title: isPhotos ? "\(model.groups.count) grup benzer fotoğraf" : "\(model.groups.count) dosyanın kopyası var",
+                         note: isPhotos ? "Kareleri yan yana görmek için bir grup seç." : "Hangilerinin kalacağını görmek için bir dosya seç.") {
                 if model.selectedCount > 0 {
                     Button("Hiçbiri") { model.clearSelection() }
-                } else {
+                } else if !isPhotos { // benzer fotoğraflar görülmeden toplu seçilmez
                     Button("Fazlalıkları Seç") { model.selectAllExtras() }.disabled(model.extraSize == 0)
                 }
             }
             ForEach(model.groups) { group in
                 PanelLinkRow(
                     title: group.original.name,
-                    detail: group.selected.isEmpty ? "\(group.files.count) kopya" : "\(group.selected.count) kopya taşınacak",
+                    detail: group.selected.isEmpty ? "\(group.files.count) \(noun)" : "\(group.selected.count) \(noun) taşınacak",
                     value: group.extraSize > 0 ? "+\(ByteFormatter.format(group.extraSize))" : "Alan paylaşıyor",
                     color: group.selected.isEmpty ? ColorPalette.color(for: .system) : ColorPalette.idle
                 ) { focus = group.id }
@@ -147,11 +184,12 @@ struct DuplicatesView: View {
     private func groupPanel(_ group: DuplicateGroup) -> some View {
         PanelScaffold {
             PanelTitle(
-                title: group.original.name, subtitle: "\(group.files.count) kopya, her biri \(ByteFormatter.format(group.original.size))",
+                title: group.original.name, subtitle: isPhotos
+                    ? "\(group.files.count) benzer fotoğraf" : "\(group.files.count) kopya, her biri \(ByteFormatter.format(group.original.size))",
                 back: { focus = nil }
             ) { AppIconView(path: URL(fileURLWithPath: group.original.path), size: 52) }
         } content: {
-            PanelSection(title: "Taşınacakları seç", note: "En az bir kopya hep kalır. Önerilen, listenin başındadır.") {
+            PanelSection(title: "Taşınacakları seç", note: "En az biri hep kalır. \(isPhotos ? "En yüksek çözünürlüklü" : "Önerilen"), listenin başındadır.") {
                 if group.selected.isEmpty {
                     Button("Fazlalıkları Seç") { model.selectExtras(in: group.id) }
                 } else {
@@ -163,7 +201,7 @@ struct DuplicatesView: View {
                 PanelRow(
                     title: file.name, detail: (group.selected.contains(file.path) ? "" : "Kalacak · ") + folder,
                     size: file.size, isSelected: group.selected.contains(file.path), truncation: .middle,
-                    tooltip: group.canToggle(file.path) ? file.path : "Son kopya seçilemez",
+                    tooltip: group.canToggle(file.path) ? file.path : "Sonuncusu seçilemez",
                     revealURL: URL(fileURLWithPath: file.path)
                 ) { model.toggle(file.path, in: group.id) }
             }
@@ -179,7 +217,7 @@ struct DuplicatesView: View {
     }
 
     private var trashButton: some View {
-        PanelButton(title: model.selectedCount > 0 ? "\(model.selectedCount) Kopyayı Taşı…" : "Çöp Kutusu'na Taşı…") { confirmTrash = true }
+        PanelButton(title: model.selectedCount > 0 ? "\(model.selectedCount) \(isPhotos ? "Fotoğrafı" : "Kopyayı") Taşı…" : "Çöp Kutusu'na Taşı…") { confirmTrash = true }
             .disabled(model.selectedCount == 0 || viewModel.isBusy)
     }
 }

@@ -9,6 +9,8 @@ struct DuplicateFile: Identifiable, Equatable, Sendable {
     let modified: Date
     /// Finder'da çoğaltılan dosyalar diskte aynı alanı paylaşabilir; silmek çok az yer açar
     var sharesStorage = false
+    /// Yalnızca fotoğraflarda dolu
+    var pixels = 0
 
     var id: String { path }
     var name: String { (path as NSString).lastPathComponent }
@@ -57,6 +59,9 @@ struct DuplicateGroup: Identifiable, Equatable, Sendable {
 
     /// İndirilenler'de olmayan, adında kopya izi bulunmayan ve en eski dosya asıl sayılır
     static func isBetterOriginal(_ a: DuplicateFile, than b: DuplicateFile) -> Bool {
+        // Benzer fotoğraflarda önce çözünürlük, sonra dosya boyutu
+        if a.pixels != b.pixels { return a.pixels > b.pixels }
+        if a.pixels > 0, a.size != b.size { return a.size > b.size }
         let ka = (inDownloads(a), looksCopied(a.name) ? 1 : 0), kb = (inDownloads(b), looksCopied(b.name) ? 1 : 0)
         if ka != kb { return ka < kb }
         if a.created != b.created { return a.created < b.created }

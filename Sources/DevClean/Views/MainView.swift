@@ -89,7 +89,12 @@ struct MainView: View {
         case .clean: return !viewModel.isBusy
         case .projects: return !viewModel.projects.isScanning
         case .apps: return !viewModel.isScanningApps
-        case .files: return viewModel.filesMode == .large ? !viewModel.isScanningLargeFiles : !viewModel.duplicates.isScanning
+        case .files:
+            switch viewModel.filesMode {
+            case .large: return !viewModel.isScanningLargeFiles
+            case .duplicates: return !viewModel.duplicates.isScanning
+            case .photos: return !viewModel.photos.isScanning
+            }
         case .map: return !viewModel.diskMap.isScanning
         case .junk: return !viewModel.isScanningJunk
         case .background: return !viewModel.background.isLoading
@@ -102,7 +107,12 @@ struct MainView: View {
         case .clean: viewModel.startScan()
         case .projects: viewModel.startProjectScan()
         case .apps: viewModel.startAppsScan()
-        case .files: if viewModel.filesMode == .large { viewModel.startLargeFilesScan() } else { viewModel.startDuplicateScan() }
+        case .files:
+            switch viewModel.filesMode {
+            case .large: viewModel.startLargeFilesScan()
+            case .duplicates: viewModel.startScan(viewModel.duplicates)
+            case .photos: viewModel.startScan(viewModel.photos)
+            }
         case .map: viewModel.startMapScan()
         case .junk: viewModel.startJunkScan()
         case .background: viewModel.background.refresh()

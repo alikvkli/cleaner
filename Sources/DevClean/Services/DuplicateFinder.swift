@@ -20,7 +20,7 @@ enum DuplicateFinder {
     }
 
     /// Projelerin ve paketlerin içindeki kopyalar gereklidir; oralara girilmez
-    static func candidates(in roots: [URL], protection: ProtectionList, minSize: Int64 = minSize) -> Candidates {
+    static func candidates(in roots: [URL], protection: ProtectionList, minSize: Int64 = minSize, extensions: Set<String>? = nil) -> Candidates {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [
             .isDirectoryKey, .isRegularFileKey, .fileSizeKey, .totalFileAllocatedSizeKey, .creationDateKey, .contentModificationDateKey
@@ -48,7 +48,7 @@ enum DuplicateFinder {
                     continue
                 }
                 guard v.isRegularFile == true, let size = v.fileSize, Int64(size) >= minSize,
-                      !isProtected(url.path, by: protection) else { continue }
+                      extensions?.contains(url.pathExtension.lowercased()) ?? true, !isProtected(url.path, by: protection) else { continue }
                 let traits = StorageTraits(url)
                 // Yalnızca iCloud'da duran dosyayı okumak onu indirirdi
                 if traits.isOnlyInCloud || v.totalFileAllocatedSize ?? size == 0 {
