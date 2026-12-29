@@ -31,6 +31,8 @@ actor ScannerService {
 
         // 1. Sabit yolları tara
         for category in categories {
+            // İptal edilen taramanın sonucu kullanılmaz; kalan kategoriler atlanır
+            if Task.isCancelled { return [] }
             progress(.scanningCategory(category.type))
 
             var targets: [CleanTarget] = []
@@ -141,7 +143,7 @@ actor ScannerService {
         scannedMap: inout [CategoryType: [ScannedTarget]],
         progress: (ScanProgress) -> Void
     ) async {
-        guard depth < maxDepth else { return }
+        guard depth < maxDepth, !Task.isCancelled else { return }
 
         let contents: [URL]
         do {
@@ -155,6 +157,7 @@ actor ScannerService {
         }
 
         for item in contents {
+            if Task.isCancelled { return }
             guard let values = try? item.resourceValues(forKeys: [.isDirectoryKey]),
                   values.isDirectory == true else { continue }
 
@@ -192,6 +195,7 @@ actor ScannerService {
                         patternName: rule.directoryName,
                         isSelected: !tracked && rule.riskLevel != .high, // yüksek riskli çıktılar elle seçilir
                         isTrackedByGit: tracked,
+                        riskLevel: rule.riskLevel,
                         lastUsed: lastUsed
                     )
 

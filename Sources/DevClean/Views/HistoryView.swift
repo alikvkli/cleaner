@@ -66,7 +66,7 @@ struct HistoryView: View {
                     Label("Geçmişi Sil…", systemImage: "trash")
                 }
                 .help("Geçmişi Sil…")
-                .disabled(viewModel.historyRecords.isEmpty || viewModel.showCleaningProgress || viewModel.appState == .scanning)
+                .disabled(viewModel.historyRecords.isEmpty || viewModel.isBusy)
             }
         }
         .confirmationDialog("Geçmiş silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {

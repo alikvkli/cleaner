@@ -31,7 +31,8 @@ struct UninstallerView: View {
                 Button { viewModel.startAppsScan() } label: {
                     Label("Yeniden Tara", systemImage: "arrow.clockwise")
                 }
-                .help("Uygulama listesini yenile")
+                .help("Uygulama listesini yenile (⌘R)")
+                .keyboardShortcut("r")
                 .disabled(viewModel.isScanningApps || viewModel.showCleaningProgress)
             }
         }
@@ -172,7 +173,7 @@ struct UninstallerView: View {
         return SelectionBar(count: selected.count, size: total) {
             Button("Kaldır…") { confirmRemoval = true }
                 .keyboardShortcut(.defaultAction)
-                .disabled(selected.isEmpty)
+                .disabled(selected.isEmpty || viewModel.isBusy)
         }
         .confirmationDialog(
             "\(app.name) kaldırılsın mı?",

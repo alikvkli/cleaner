@@ -6,6 +6,13 @@ struct ProgressOverlay: View {
     var viewModel: DashboardViewModel
 
     private var isCleaning: Bool { viewModel.appState == .cleaning }
+    private var isComplete: Bool { viewModel.cleanSucceeded && viewModel.cleanFailures.isEmpty }
+
+    private var title: String {
+        if isCleaning { return "Temizleniyor" }
+        if isComplete { return "Temizlik tamamlandı" }
+        return viewModel.cleanSucceeded ? "Bazı öğeler temizlenemedi" : "Temizlenemedi"
+    }
 
     var body: some View {
         OverlayPanel(width: viewModel.cleanFailures.isEmpty ? 340 : 440) {
@@ -13,14 +20,14 @@ struct ProgressOverlay: View {
                 ProgressView()
                     .controlSize(.large)
             } else {
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: isComplete ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .font(.system(size: 40))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(isComplete ? Color.green : Color.orange)
                     .transition(.scale.combined(with: .opacity))
             }
 
             VStack(spacing: 4) {
-                Text(isCleaning ? "Temizleniyor" : "Temizlik tamamlandı")
+                Text(title)
                     .font(.headline)
                 Text(viewModel.cleanProgressMessage)
                     .font(.subheadline)
@@ -29,8 +36,9 @@ struct ProgressOverlay: View {
                     .multilineTextAlignment(.center)
             }
 
-            if !isCleaning, !viewModel.cleanFailures.isEmpty {
-                failureReport
+            if !isCleaning {
+                if !viewModel.cleanFailures.isEmpty { failureReport }
+                doneButton
             } else if viewModel.cleanProgressTotal > 0 {
                 StepProgress(
                     done: viewModel.cleanProgressCurrent,
@@ -58,12 +66,15 @@ struct ProgressOverlay: View {
             }
             .frame(maxHeight: 180)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            Button { viewModel.dismissCleanReport() } label: {
-                Text("Tamam").frame(maxWidth: .infinity)
-            }
-            .panelButton(prominent: true)
-            .controlSize(.large)
         }
+    }
+
+    private var doneButton: some View {
+        Button { viewModel.dismissCleanReport() } label: {
+            Text("Bitti").frame(maxWidth: .infinity)
+        }
+        .panelButton(prominent: true)
+        .controlSize(.large)
+        .keyboardShortcut(.defaultAction)
     }
 }

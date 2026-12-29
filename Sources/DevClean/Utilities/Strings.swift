@@ -15,7 +15,6 @@ enum Strings {
     static let scanButton = "Tümünü Tara"
     static let cleanButton = "Seçilenleri Temizle"
     static let scanning = "Taranıyor..."
-    static let noDataDescription = "Başlamak için \"Tümünü Tara\" butonuna tıklayın.\nBilgisayarınızdaki geliştirici artıklarını bulalım."
     static let lastScan = "Son tarama"
 
     // MARK: - Tarama

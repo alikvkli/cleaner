@@ -5,6 +5,8 @@ import SwiftUI
 struct LargeFilesView: View {
     var viewModel: DashboardViewModel
 
+    @State private var confirmTrash = false
+
     private var selected: [LargeFileItem] { viewModel.largeFiles.filter(\.isSelected) }
     private var selectedSize: Int64 { selected.reduce(0) { $0 + $1.size } }
 
@@ -14,25 +16,31 @@ struct LargeFilesView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { viewModel.startLargeFilesScan() } label: {
-                        Label("Dosyaları Tara", systemImage: "arrow.clockwise")
+                        Label("Yeniden Tara", systemImage: "arrow.clockwise")
                     }
-                    .help("Dosyaları Tara")
+                    .help("Yeniden Tara (⌘R)")
+                    .keyboardShortcut("r")
                     .disabled(viewModel.isScanningLargeFiles || viewModel.showCleaningProgress)
                 }
+            }
+            .onAppear {
+                if !viewModel.largeFilesScanComplete, !viewModel.isScanningLargeFiles { viewModel.startLargeFilesScan() }
+            }
+            .confirmationDialog(
+                "\(selected.count) dosya Çöp Kutusu'na taşınsın mı?",
+                isPresented: $confirmTrash, titleVisibility: .visible
+            ) {
+                Button("Çöp Kutusu'na Taşı", role: .destructive) { viewModel.cleanSelectedLargeFiles() }
+                Button("Vazgeç", role: .cancel) {}
+            } message: {
+                Text("\(ByteFormatter.format(selectedSize)) yer, Çöp Kutusu'nu boşalttığında açılır. O zamana kadar dosyaları geri alabilirsin.")
             }
     }
 
     @ViewBuilder
     private var content: some View {
-        if viewModel.isScanningLargeFiles {
+        if viewModel.isScanningLargeFiles || !viewModel.largeFilesScanComplete {
             LoadingView(message: "Büyük dosyalar aranıyor…")
-        } else if !viewModel.largeFilesScanComplete {
-            PlaceholderView(
-                icon: "doc.text.magnifyingglass", title: "Unutulmuş büyük dosyaları bul",
-                message: "Masaüstü, İndirilenler ve Belgeler klasörlerindeki 100 MB üzeri dosyalar listelenir."
-            ) {
-                Button("Dosyaları Tara") { viewModel.startLargeFilesScan() }
-            }
         } else if viewModel.largeFiles.isEmpty {
             PlaceholderView(
                 icon: "sparkles", title: "Büyük dosya bulunamadı",
@@ -71,8 +79,8 @@ struct LargeFilesView: View {
         .floatingBar {
             if !selected.isEmpty {
                 SelectionBar(count: selected.count, size: selectedSize) {
-                    Button("Seçilenleri Sil") { viewModel.cleanSelectedLargeFiles() }
-                        .tint(.red)
+                    Button("Çöp Kutusu'na Taşı…") { confirmTrash = true }
+                        .disabled(viewModel.isBusy)
                 }
             }
         }

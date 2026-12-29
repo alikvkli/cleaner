@@ -6,10 +6,6 @@ struct MainView: View {
     @State private var viewModel = DashboardViewModel()
     @State private var selectedSidebar: SidebarItem = .overview
 
-    private var isBusy: Bool {
-        viewModel.appState == .scanning || viewModel.showCleaningProgress
-    }
-
     var body: some View {
         NavigationSplitView {
             SidebarView(
@@ -21,7 +17,7 @@ struct MainView: View {
             Group {
                 switch selectedSidebar {
                 case .overview:
-                    DashboardView(viewModel: viewModel)
+                    DashboardView(viewModel: viewModel, selection: $selectedSidebar)
                 case .largeFiles:
                     LargeFilesView(viewModel: viewModel)
                 case .systemJunk:
@@ -35,21 +31,22 @@ struct MainView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { AmbientBackground() }
             .sheet(isPresented: $viewModel.showCleanConfirm) {
                 CleanConfirmSheet(viewModel: viewModel)
             }
         }
-        // Tarama/temizleme sırasında tüm arayüz (sidebar dahil) kilitlenir
-        .disabled(isBusy)
+        // Yalnızca silme işlemi arayüzü kilitler; tarama sürerken gezinilebilir
+        .disabled(viewModel.showCleaningProgress)
         .overlay {
-            if viewModel.appState == .scanning {
-                ScanOverlay(viewModel: viewModel)
-            } else if viewModel.showCleaningProgress {
+            if viewModel.showCleaningProgress {
                 ProgressOverlay(viewModel: viewModel)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: isBusy)
+        .animation(.easeInOut(duration: 0.25), value: viewModel.showCleaningProgress)
+        // Tarama hangi ekrandan başlatılırsa başlatılsın ilerlemesi Genel Bakış'ta izlenir
+        .onChange(of: viewModel.isScanning) { _, scanning in
+            if scanning { selectedSidebar = .overview }
+        }
         .frame(minWidth: 960, minHeight: 640)
     }
 }

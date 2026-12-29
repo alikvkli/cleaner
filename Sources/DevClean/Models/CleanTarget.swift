@@ -68,7 +68,11 @@ struct ScannedTarget: Identifiable, Hashable {
     let patternName: String       // Hangi pattern ile bulundu
     var isSelected: Bool = true   // Kullanıcı tarafından seçili mi
     var isTrackedByGit = false    // Çöp Kutusu'na taşınır, toplu seçime girmez
+    var riskLevel: RiskLevel = .low
     var lastUsed: Date? = nil     // Projedeki son etkinlik (git/lock/manifest dosyalarından)
+
+    /// Yalnızca elle seçilebilir: Git'te kayıtlı veya yeniden üretilemeyebilecek klasör (ör. Unity Builds)
+    var needsReview: Bool { isTrackedByGit || riskLevel == .high }
 
     static let staleAfter: TimeInterval = 90 * 24 * 3600
 

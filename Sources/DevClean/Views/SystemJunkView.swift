@@ -16,12 +16,16 @@ struct SystemJunkView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { viewModel.startJunkScan() } label: {
-                        Label(viewModel.junkScanComplete ? "Yeniden Tara" : "Tara", systemImage: "arrow.clockwise")
+                        Label("Yeniden Tara", systemImage: "arrow.clockwise")
                     }
-                    .help(viewModel.junkScanComplete ? "Yeniden Tara" : "Tara")
+                    .help("Yeniden Tara (⌘R)")
+                    .keyboardShortcut("r")
                     .disabled(viewModel.isScanningJunk || viewModel.showCleaningProgress)
                 }
             }
+        .onAppear {
+            if !viewModel.junkScanComplete, !viewModel.isScanningJunk { viewModel.startJunkScan() }
+        }
         .confirmationDialog(
             "\(selected.count) öğe temizlensin mi?",
             isPresented: $confirmClean
@@ -40,15 +44,8 @@ struct SystemJunkView: View {
 
     @ViewBuilder
     private var content: some View {
-        if viewModel.isScanningJunk {
-            LoadingView(message: "Taranıyor…")
-        } else if !viewModel.junkScanComplete {
-            PlaceholderView(
-                icon: "archivebox", title: "Henüz taranmadı",
-                message: "Silinmiş uygulamalardan kalanları, eski kayıtları ve kurulum dosyalarını bul. Hiçbir şey sen onaylamadan silinmez."
-            ) {
-                Button("Tara") { viewModel.startJunkScan() }
-            }
+        if viewModel.isScanningJunk || !viewModel.junkScanComplete {
+            LoadingView(message: "Artık dosyalar aranıyor…")
         } else if viewModel.junkItems.isEmpty {
             PlaceholderView(
                 icon: "sparkles", title: "Artık dosya bulunamadı",
@@ -73,6 +70,7 @@ struct SystemJunkView: View {
             if !selected.isEmpty {
                 SelectionBar(count: selected.count, size: selectedSize) {
                     Button("Temizle…") { confirmClean = true }
+                        .disabled(viewModel.isBusy)
                 }
             }
         }

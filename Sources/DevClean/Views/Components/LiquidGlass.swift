@@ -36,9 +36,8 @@ extension View {
     /// Liste ve tabloların durduğu sakin içerik yüzeyi (cam değil)
     func contentPanel(cornerRadius: CGFloat = GlassMetrics.listRadius) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return background(ColorPalette.cardBackground.opacity(0.72), in: shape)
+        return background(Color.primary.opacity(0.045), in: shape)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(ColorPalette.separator.opacity(0.6), lineWidth: 0.5))
     }
 
     /// Doğrudan pencere zemininde duran düğmeler
@@ -87,37 +86,5 @@ struct GlassGroup<Content: View>: View {
         } else {
             content
         }
-    }
-}
-
-// MARK: - Ortam Zemini
-// Cam, arkasında kıracağı bir ışık olmadan düz gri görünür; zemin bu yüzden hafif renklidir.
-
-struct AmbientBackground: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        GeometryReader { geo in
-            let reach = max(geo.size.width, geo.size.height)
-            let strength = colorScheme == .dark ? 0.22 : 0.14
-            ZStack {
-                Color(nsColor: .windowBackgroundColor)
-                if !reduceTransparency {
-                    glow(.accentColor, strength, at: .topLeading, reach: reach * 0.75)
-                    glow(.teal, strength * 0.7, at: .topTrailing, reach: reach * 0.6)
-                    glow(.indigo, strength * 0.8, at: .bottomTrailing, reach: reach * 0.7)
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private func glow(_ color: Color, _ opacity: Double, at center: UnitPoint, reach: CGFloat) -> some View {
-        RadialGradient(
-            colors: [color.opacity(opacity), color.opacity(0)],
-            center: center, startRadius: 0, endRadius: reach
-        )
     }
 }

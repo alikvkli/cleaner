@@ -25,8 +25,4 @@ enum ColorPalette {
         case .userData: return Color(red: 0.55, green: 0.45, blue: 0.85)
         }
     }
-
-    /// İçerik panellerinin zemini (control background)
-    static let cardBackground = Color(nsColor: .controlBackgroundColor)
-    static let separator = Color(nsColor: .separatorColor)
 }

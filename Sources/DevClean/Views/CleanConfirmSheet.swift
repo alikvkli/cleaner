@@ -89,8 +89,8 @@ struct CleanConfirmSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(trackedTargets) { item in
-                        Text("Git'te kayıtlı: \(item.parentProject)/\(item.patternName)")
+                    ForEach(reviewScannedTargets) { item in
+                        Text("\(item.isTrackedByGit ? "Git'te kayıtlı: " : "")\(item.parentProject)/\(item.patternName) (\(ByteFormatter.format(item.size)))")
                     }
                     ForEach(highRiskTargets) { target in
                         Text("\(target.name) (\(ByteFormatter.format(target.size)))")
@@ -155,12 +155,12 @@ struct CleanConfirmSheet: View {
         }
     }
 
-    private var trackedTargets: [ScannedTarget] {
-        categoriesToDisplay.flatMap(\.scannedTargets).filter { $0.isSelected && $0.isTrackedByGit }
+    private var reviewScannedTargets: [ScannedTarget] {
+        categoriesToDisplay.flatMap(\.scannedTargets).filter { $0.isSelected && $0.needsReview }
     }
 
     private var hasHighRiskTargets: Bool {
-        !highRiskTargets.isEmpty || !trackedTargets.isEmpty
+        !highRiskTargets.isEmpty || !reviewScannedTargets.isEmpty
     }
 
     private var highRiskTargets: [CleanTarget] {

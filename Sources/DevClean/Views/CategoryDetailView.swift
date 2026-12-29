@@ -5,12 +5,9 @@ import SwiftUI
 struct CategoryDetailView: View {
     var viewModel: DashboardViewModel
     let categoryType: CategoryType
+    @State private var searchText = ""
 
     private var result: ScanResult? { viewModel.result(for: categoryType) }
-
-    private var isBusy: Bool {
-        viewModel.appState == .scanning || viewModel.appState == .cleaning
-    }
 
     var body: some View {
         content
@@ -18,24 +15,30 @@ struct CategoryDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { viewModel.startScan() } label: {
-                        Label(Strings.scanButton, systemImage: "arrow.clockwise")
+                        Label("Yeniden Tara", systemImage: "arrow.clockwise")
                     }
-                    .help(Strings.scanButton)
-                    .disabled(isBusy || viewModel.showCleaningProgress)
+                    .help("Yeniden Tara (⌘R)")
+                    .keyboardShortcut("r")
+                    .disabled(viewModel.isBusy)
                 }
             }
+            .searchable(text: $searchText, prompt: "Ad veya yol ara")
+            // Aynı görünüm başka kategoriye geçince arama taşınmasın
+            .onChange(of: categoryType) { _, _ in searchText = "" }
     }
 
     @ViewBuilder
     private var content: some View {
         if let result, result.hasContent {
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 28) {
                     header(result)
                     if categoryType == .docker { DockerNotice(viewModel: viewModel) }
-                    itemsCard(result)
+                    sections(result)
                 }
                 .padding(GlassMetrics.pagePadding)
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
             }
             .floatingBar {
                 if result.selectedSize > 0 {
@@ -44,7 +47,7 @@ struct CategoryDetailView: View {
                             viewModel.categoryToClean = categoryType
                             viewModel.showCleanConfirm = true
                         }
-                        .disabled(isBusy)
+                        .disabled(viewModel.isBusy)
                     }
                 }
             }
@@ -66,7 +69,7 @@ struct CategoryDetailView: View {
                         message: Strings.categoryDescription(for: categoryType)
                     ) {
                         Button("Tara") { viewModel.startScan() }
-                            .disabled(isBusy)
+                            .disabled(viewModel.isBusy)
                     }
                 }
             }
@@ -76,7 +79,7 @@ struct CategoryDetailView: View {
     // MARK: - Başlık
 
     private func header(_ result: ScanResult) -> some View {
-        GlassCard(padding: 20) {
+        VStack(spacing: 0) {
             HStack(spacing: 16) {
                 CategoryBadge(type: categoryType, size: 56)
 
@@ -92,47 +95,61 @@ struct CategoryDetailView: View {
 
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(result.formattedSize)
-                        .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.title.weight(.semibold).monospacedDigit())
                     Text("toplam")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .fixedSize()
             }
+            .padding(.horizontal, 8)
         }
     }
 
     // MARK: - Öğeler
 
-    private func itemsCard(_ result: ScanResult) -> some View {
-        let items = ResultItem.items(for: result, viewModel: viewModel)
-        let safe = result.targets.filter { $0.exists && $0.size > 0 && $0.riskLevel != .high && !$0.isManual }
-        let allSelected = safe.allSatisfy(\.isSelected)
-            && result.scannedTargets.filter { !$0.isTrackedByGit }.allSatisfy(\.isSelected)
-
-        return VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                NativeCheckbox(
-                    state: allSelected ? .on : (result.selectedSize > 0 ? .mixed : .off),
-                    label: "Güvenle temizlenebilenlerin tümü"
-                ) {
-                    viewModel.toggleAll(in: categoryType)
-                }
-                .frame(width: 16)
-                Text("Güvenle temizlenebilenlerin tümü")
-                Spacer()
-                Text("\(items.count) öğe")
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider().padding(.horizontal, 16)
-
-            ResultTable(items: items)
+    @ViewBuilder
+    private func sections(_ result: ScanResult) -> some View {
+        let all = ResultItem.items(for: result, viewModel: viewModel)
+        let items = searchText.isEmpty ? all : all.filter {
+            $0.title.localizedCaseInsensitiveContains(searchText) || $0.path.localizedCaseInsensitiveContains(searchText)
         }
-        .contentPanel()
+        let safe = items.filter { !$0.needsReview }
+        let review = items.filter(\.needsReview)
+
+        if items.isEmpty {
+            ContentUnavailableView.search(text: searchText)
+        }
+        if !safe.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "Güvenle temizlenebilir",
+                    subtitle: "Gerektiğinde kendiliğinden yeniden oluşur veya indirilir."
+                ) {
+                    Text(ByteFormatter.format(safe.totalSize))
+                    // Aramada gizlenen öğeler farkında olmadan seçilmesin
+                    if searchText.isEmpty {
+                        Button(safe.allSatisfy(\.isSelected) ? "Seçimi Kaldır" : "Tümünü Seç") {
+                            viewModel.toggleAll(in: categoryType)
+                        }
+                        .glassButton()
+                        .controlSize(.small)
+                    }
+                }
+                ResultTable(items: safe)
+            }
+        }
+        if !review.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(
+                    title: "Gözden geçir",
+                    subtitle: "Kişisel veri içerebilir veya geri getirilemez. Hiçbiri senin yerine seçilmez."
+                ) {
+                    Text(ByteFormatter.format(review.totalSize))
+                }
+                ResultTable(items: review)
+            }
+        }
     }
 
     private func selectedCount(_ result: ScanResult) -> Int {

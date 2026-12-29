@@ -1,79 +1,57 @@
 import SwiftUI
 
 // MARK: - Sidebar
+// Yalnızca gezinme. Kategoriler tarama sonrası, içerik bulunduysa ve boyuta göre sıralı görünür.
 
 struct SidebarView: View {
     @Binding var selected: SidebarItem
     var viewModel: DashboardViewModel
 
-    private var isBusy: Bool {
-        viewModel.appState == .scanning || viewModel.appState == .cleaning
+    /// Açık olan kategori, temizlenip boşalsa da kullanıcı ayrılana kadar listede kalır
+    private var categories: [CategoryType] {
+        var types = viewModel.categoriesWithContent.sorted { $0.totalSize > $1.totalSize }.map(\.categoryType)
+        if case .category(let open) = selected, !types.contains(open) { types.append(open) }
+        return types
     }
 
     var body: some View {
         List(selection: $selected) {
             Section {
-                Label(Strings.overview, systemImage: "chart.pie")
+                Label(Strings.overview, systemImage: "internaldrive")
                     .tag(SidebarItem.overview)
-                Label("Büyük Dosyalar", systemImage: "doc.text.magnifyingglass")
-                    .tag(SidebarItem.largeFiles)
-                Label("Uygulama Temizliği", systemImage: "app.badge")
+            }
+
+            Section("Araçlar") {
+                Label("Uygulamalar", systemImage: "square.grid.2x2")
                     .tag(SidebarItem.uninstaller)
+                Label("Büyük Dosyalar", systemImage: "doc")
+                    .tag(SidebarItem.largeFiles)
                 Label("Sistem Artıkları", systemImage: "archivebox")
                     .tag(SidebarItem.systemJunk)
-                Label("Geçmiş", systemImage: "clock.arrow.circlepath")
+                Label("Geçmiş", systemImage: "clock")
                     .tag(SidebarItem.history)
             }
 
-            Section(Strings.categories) {
-                ForEach(CategoryType.allCases) { type in
-                    Label {
-                        Text(type.displayName).lineLimit(1)
-                    } icon: {
-                        SidebarCategoryIcon(type: type)
+            if !categories.isEmpty {
+                Section("Bulunanlar") {
+                    ForEach(categories) { type in
+                        Label {
+                            Text(type.displayName).lineLimit(1)
+                        } icon: {
+                            SidebarCategoryIcon(type: type)
+                        }
+                        .badge(sizeBadge(for: type))
+                        .tag(SidebarItem.category(type))
                     }
-                    .badge(sizeBadge(for: type))
-                    .tag(SidebarItem.category(type))
                 }
             }
         }
         .listStyle(.sidebar)
-        .floatingBar { actions }
     }
 
     private func sizeBadge(for type: CategoryType) -> Text? {
         guard let size = viewModel.result(for: type)?.totalSize, size > 0 else { return nil }
         return Text(ByteFormatter.formatShort(size)).monospacedDigit()
-    }
-
-    // MARK: Alt düğmeler (kenar çubuğu zaten cam olduğundan düz kapsül)
-
-    private var actions: some View {
-        VStack(spacing: 8) {
-            Button {
-                withAnimation(.spring(duration: 0.4)) { viewModel.startScan() }
-            } label: {
-                Label(Strings.scanButton, systemImage: "magnifyingglass")
-                    .frame(maxWidth: .infinity)
-            }
-            .panelButton(prominent: !viewModel.hasResults)
-            .disabled(isBusy)
-
-            if viewModel.hasResults {
-                Button {
-                    viewModel.categoryToClean = nil
-                    viewModel.showCleanConfirm = true
-                } label: {
-                    Label("Temizle (\(ByteFormatter.format(viewModel.totalSelectedSize)))", systemImage: "trash")
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity)
-                }
-                .panelButton(prominent: true)
-                .disabled(isBusy || viewModel.totalSelectedSize == 0)
-            }
-        }
-        .controlSize(.large)
-        .padding(12)
     }
 }
 

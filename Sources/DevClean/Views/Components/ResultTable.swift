@@ -1,8 +1,7 @@
 import SwiftUI
 
 // MARK: - Sonuç Tablosu
-// Kategori içeriğini iki gruba ayırır: güvenle temizlenebilenler ve inceleme gerektirenler.
-// Geri alınamaz öğeler varsayılan olarak katlı ayrı bir bölümde durur; liste kırmızı uyarılarla dolmaz.
+// Öğeler iki gruba ayrılır: güvenle temizlenebilenler ve kullanıcının gözden geçirmesi gerekenler.
 
 struct ResultItem: Identifiable {
     let id: UUID
@@ -37,7 +36,7 @@ extension ResultItem {
                 id: s.id, title: "\(s.parentProject)/\(s.patternName)",
                 detail: s.isTrackedByGit ? "Git'te takip ediliyor — Çöp Kutusu'na taşınır" : "Proje derleme / bağımlılık dizini",
                 path: s.path.path, size: s.size, isSelected: s.isSelected,
-                risk: s.isTrackedByGit ? .high : .low, note: s.lastUsedDescription, isManual: false,
+                risk: s.needsReview ? .high : s.riskLevel, note: s.lastUsedDescription, isManual: false,
                 icon: "folder.fill"
             ) { viewModel.toggleScannedTarget(s.id, in: type) }
         }
@@ -58,59 +57,27 @@ extension ResultItem {
     }
 }
 
+extension [ResultItem] {
+    var totalSize: Int64 { reduce(0) { $0 + $1.size } }
+
+    /// Toplu seçim durumu. Gözden geçirilecek öğeler yalnızca elle seçilmişse sayılır.
+    var checkState: CheckState {
+        let flags = filter { !$0.isManual && (!$0.needsReview || $0.isSelected) }.map(\.isSelected)
+        if !flags.contains(true) { return .off }
+        return flags.allSatisfy { $0 } ? .on : .mixed
+    }
+}
+
+/// Tek panelde satırlar
 struct ResultTable: View {
     let items: [ResultItem]
-    @State private var showReview = false
-
-    private var safe: [ResultItem] { items.filter { !$0.needsReview } }
-    private var review: [ResultItem] { items.filter(\.needsReview) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(safe) { ResultRow(item: $0) }
-
-            if !review.isEmpty {
-                if !safe.isEmpty { Divider().padding(.horizontal, 16).padding(.vertical, 6) }
-                reviewHeader
-                if showReview {
-                    ForEach(review) { ResultRow(item: $0) }
-                }
-            }
+        LazyVStack(spacing: 0) {
+            ForEach(items) { ResultRow(item: $0) }
         }
         .padding(.vertical, 6)
-        // Kategoride yalnızca elle seçilecek öğeler varsa grup açık gelir
-        .onAppear { if safe.isEmpty { showReview = true } }
-    }
-
-    /// Liste içi açılır grup başlığı
-    private var reviewHeader: some View {
-        let total = review.reduce(Int64(0)) { $0 + $1.size }
-        return Button {
-            withAnimation(.snappy(duration: 0.25)) { showReview.toggle() }
-        } label: {
-            HStack(spacing: 12) {
-                DisclosureChevron(isOpen: showReview)
-                    .frame(width: 16)
-                Image(systemName: "hand.raised.fill")
-                    .foregroundStyle(.orange)
-                    .frame(width: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Elle Gözden Geçirilecekler")
-                        .font(.body.weight(.medium))
-                    Text("Uygulama verileri, kişisel veriler ve geri alınamayan öğeler. Hiçbiri otomatik seçilmez.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 12)
-                Text("\(review.count) öğe · \(ByteFormatter.format(total))")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .contentPanel()
     }
 }
 

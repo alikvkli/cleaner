@@ -127,6 +127,52 @@ struct SectionHeader<Trailing: View>: View {
     }
 }
 
+// MARK: - Gezinme Satırı (tıklanınca ilgili ekrana götürür)
+
+struct NavigationRow<Icon: View>: View {
+    let title: String
+    let detail: String
+    let value: String?
+    let action: () -> Void
+    @ViewBuilder let icon: Icon
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                icon
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lineLimit(1)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                if let value {
+                    Text(value)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                Color.primary.opacity(isHovering ? 0.06 : 0),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 6)
+        .onHover { isHovering = $0 }
+    }
+}
+
 // MARK: - Açılır Grup Oku
 
 struct DisclosureChevron: View {

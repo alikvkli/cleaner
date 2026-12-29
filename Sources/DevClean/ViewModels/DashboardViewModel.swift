@@ -74,6 +74,8 @@ final class DashboardViewModel {
     var cleanProgressTotal = 0
     var cleanedSize: Int64 = 0
     var cleanFailures: [CleanFailure] = []
+    /// Son temizlikte en az bir öğe gerçekten silindi mi
+    var cleanSucceeded = false
 
     // Ortam durumu
     var dockerStatus: DockerStatus = .notInstalled
@@ -92,7 +94,7 @@ final class DashboardViewModel {
         }
     }
 
-    /// Hata listesi gösterilirken kullanıcı "Tamam"a bastığında.
+    /// Temizlik özeti gösterilirken kullanıcı "Bitti"ye bastığında.
     /// Sonuçlar temizlik sırasında zaten güncellendi; yeniden tarama gerekmez.
     func dismissCleanReport() {
         cleanFailures = []
@@ -131,9 +133,20 @@ final class DashboardViewModel {
 
     // MARK: - Tarama
 
+    /// Tarama veya temizlik sürerken yeni bir tarama / silme başlatılamaz
+    var isScanning: Bool { appState == .scanning }
+    var isBusy: Bool { isScanning || showCleaningProgress }
+
+    private var scanTask: Task<Void, Never>? = nil
+    /// İptal edilmiş taramadan geç gelen ilerleme olaylarını ayıklar
+    private var scanID = 0
+
+    /// Önceki sonuçlar tarama bitene kadar korunur; iptal edilirse aynen kalır.
     func startScan() {
+        guard !isBusy else { return }
         appState = .scanning
-        scanResults = []
+        scanID += 1
+        let id = scanID
         scanProgressMessage = ""
         scanProgressCategory = nil
         scannedCategories = []
@@ -141,11 +154,12 @@ final class DashboardViewModel {
         scanStatusText = "Hazırlanıyor"
         scanFoundSize = 0
 
-        Task {
+        scanTask = Task {
             let startTime = Date()
             let categories = CategoryRegistry.allCategories
             let results = await scanner.scanAll(categories: categories) { progress in
                 Task { @MainActor in
+                    guard id == self.scanID, self.isScanning else { return }
                     self.handleScanProgress(progress)
                 }
             }
@@ -156,11 +170,20 @@ final class DashboardViewModel {
                 try? await Task.sleep(for: .milliseconds(Int((0.8 - elapsedTime) * 1000)))
             }
 
-            self.dockerStatus = await DockerService.status()
+            let docker = await DockerService.status()
+            guard !Task.isCancelled, id == self.scanID else { return }
+            self.dockerStatus = docker
             self.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
             self.scanResults = results
             self.appState = .scanned
         }
+    }
+
+    func cancelScan() {
+        guard isScanning else { return }
+        scanTask?.cancel()
+        scanTask = nil
+        restoreAppStateAfterSideTask()
     }
 
     private func handleScanProgress(_ progress: ScanProgress) {
@@ -230,6 +253,7 @@ final class DashboardViewModel {
 
             self.cleanedSize = report.freed
             self.cleanFailures = report.failures
+            self.cleanSucceeded = report.freed > 0 || report.trashed > 0
             self.appState = .cleaned(report.freed)
             self.cleanProgressMessage = "\(ByteFormatter.format(report.freed)) silindi.\n"
                 + (report.trashed > 0 ? "\(ByteFormatter.format(report.trashed)) Çöp Kutusu'na taşındı; çöp boşaltılınca yer açar.\n" : "")
@@ -250,11 +274,7 @@ final class DashboardViewModel {
             // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
             self.categoryToClean = nil
 
-            // Hata varsa kullanıcı görene kadar açık kalır
-            guard report.failures.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(2.5))
-            self.showCleaningProgress = false
-            self.restoreAppStateAfterSideTask()
+            // Özet, kullanıcı "Bitti"ye basana kadar açık kalır (dismissCleanReport)
         }
     }
 
@@ -352,24 +372,19 @@ final class DashboardViewModel {
     func toggleAll(in categoryType: CategoryType) {
         guard let index = scanResults.firstIndex(where: { $0.categoryType == categoryType }) else { return }
         
-        // Geri getirilemeyecek veriler toplu seçime girmez; tek tek seçilmelidir
-        let fixedTargets = scanResults[index].targets.filter { $0.exists && $0.size > 0 && $0.riskLevel != .high }
-        let scannedTargets = scanResults[index].scannedTargets.filter { !$0.isTrackedByGit }
-        
-        let allFixedSelected = fixedTargets.allSatisfy { $0.isSelected }
-        let allScannedSelected = scannedTargets.allSatisfy { $0.isSelected }
-        
-        let allSelected = allFixedSelected && (scannedTargets.isEmpty || allScannedSelected)
-        
-        for i in scanResults[index].targets.indices {
-            if scanResults[index].targets[i].exists && scanResults[index].targets[i].size > 0 {
-                scanResults[index].targets[i].isSelected = !allSelected && scanResults[index].targets[i].riskLevel != .high
-            }
+        // Geri getirilemeyecek veriler toplu seçime girmez; elle yapılmış seçimlerine de dokunulmaz
+        let fixed = scanResults[index].targets.indices.filter {
+            let t = scanResults[index].targets[$0]
+            return t.exists && t.size > 0 && t.riskLevel != .high && !t.isManual
         }
-        
-        for i in scanResults[index].scannedTargets.indices {
-            scanResults[index].scannedTargets[i].isSelected = !allSelected && !scanResults[index].scannedTargets[i].isTrackedByGit
+        let scanned = scanResults[index].scannedTargets.indices.filter {
+            !scanResults[index].scannedTargets[$0].needsReview
         }
+        let allSelected = fixed.allSatisfy { scanResults[index].targets[$0].isSelected }
+            && scanned.allSatisfy { scanResults[index].scannedTargets[$0].isSelected }
+
+        for i in fixed { scanResults[index].targets[i].isSelected = !allSelected }
+        for i in scanned { scanResults[index].scannedTargets[i].isSelected = !allSelected }
     }
 
     // MARK: - Sistem Performansı Metotları
@@ -387,6 +402,10 @@ final class DashboardViewModel {
     func stopPerformanceMonitoring() {
         performanceTimer?.invalidate()
         performanceTimer = nil
+    }
+
+    func refreshDiskStats() {
+        diskStats = performanceService.getDiskStats()
     }
 
     func refreshPerformanceStats() {
@@ -457,14 +476,12 @@ final class DashboardViewModel {
             let deletedIds = Set(deleted.map(\.id))
             largeFiles.removeAll { deletedIds.contains($0.id) }
             
+            cleanSucceeded = freed > 0
             appState = .cleaned(freed)
             cleanProgressMessage = freed > 0
                 ? "\(ByteFormatter.format(freed)) Çöp Kutusu'na taşındı. Alan, çöp boşaltılınca açılır."
                 : "Hiçbir dosya silinemedi."
-            
-            try? await Task.sleep(for: .seconds(2))
-            showCleaningProgress = false
-            restoreAppStateAfterSideTask()
+
         }
     }
 
@@ -534,6 +551,7 @@ final class DashboardViewModel {
             let deletedIds = Set(deleted.map(\.id))
             junkItems.removeAll { deletedIds.contains($0.id) }
 
+            cleanSucceeded = freed > 0
             appState = .cleaned(freed)
             let failed = selected.count - deleted.count
             let trashed = deleted.contains { $0.group.movesToTrash }
@@ -542,9 +560,7 @@ final class DashboardViewModel {
                            : "\(ByteFormatter.format(freed)) temizlendi.")
                 : "\(failed) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) temizlendi."
 
-            try? await Task.sleep(for: .seconds(2))
-            showCleaningProgress = false
-            restoreAppStateAfterSideTask()
+
         }
     }
 
@@ -634,16 +650,14 @@ final class DashboardViewModel {
                 appJunkItems.removeAll { deletedIds.contains($0.id) }
             }
             
+            cleanSucceeded = freed > 0
             appState = .cleaned(freed)
             if failedCount == 0 && bundleRemoved {
                 cleanProgressMessage = "Uygulama başarıyla kaldırıldı! \(ByteFormatter.format(freed)) yer kazanıldı."
             } else {
                 cleanProgressMessage = "\(failedCount) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) yer kazanıldı."
             }
-            
-            try? await Task.sleep(for: .seconds(2))
-            showCleaningProgress = false
-            restoreAppStateAfterSideTask()
+
         }
     }
 }
