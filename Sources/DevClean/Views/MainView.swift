@@ -6,6 +6,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     case clean = "Temizle"
     case apps = "Uygulamalar"
     case files = "Dosyalar"
+    case map = "Harita"
     case junk = "Artıklar"
     case history = "Geçmiş"
 
@@ -25,6 +26,7 @@ struct MainView: View {
             case .clean: CleanView(viewModel: viewModel)
             case .apps: AppsView(viewModel: viewModel)
             case .files: FilesView(viewModel: viewModel)
+            case .map: MapView(viewModel: viewModel)
             case .junk: JunkView(viewModel: viewModel)
             case .history: HistoryView(viewModel: viewModel)
             }
@@ -83,6 +85,7 @@ struct MainView: View {
         case .clean: return !viewModel.isBusy
         case .apps: return !viewModel.isScanningApps
         case .files: return !viewModel.isScanningLargeFiles
+        case .map: return !viewModel.diskMap.isScanning
         case .junk: return !viewModel.isScanningJunk
         case .history: return false
         }
@@ -93,6 +96,7 @@ struct MainView: View {
         case .clean: viewModel.startScan()
         case .apps: viewModel.startAppsScan()
         case .files: viewModel.startLargeFilesScan()
+        case .map: viewModel.startMapScan()
         case .junk: viewModel.startJunkScan()
         case .history: break
         }

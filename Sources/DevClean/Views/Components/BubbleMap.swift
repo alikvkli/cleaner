@@ -24,6 +24,7 @@ struct BubbleMap<ID: Hashable>: View {
     var isFlowing = false
     /// Sağ tıkla toplu seçim; verilmezse menü çıkmaz
     var toggle: ((ID) -> Void)? = nil
+    var toggleTitle = "Toplu Seçimi Değiştir"
 
     var body: some View {
         GeometryReader { geo in
@@ -39,7 +40,7 @@ struct BubbleMap<ID: Hashable>: View {
                 ForEach(Array(zip(bubbles, circles)), id: \.0.id) { bubble, circle in
                     BubbleView(
                         bubble: bubble, radius: circle.r, isFocused: focus == bubble.id,
-                        isDimmed: focus != nil && focus != bubble.id, isFlowing: isFlowing, toggle: toggle
+                        isDimmed: focus != nil && focus != bubble.id, isFlowing: isFlowing, toggle: toggle, toggleTitle: toggleTitle
                     ) {
                         focus = focus == bubble.id ? nil : bubble.id
                     }
@@ -60,6 +61,7 @@ private struct BubbleView<ID: Hashable>: View {
     let isDimmed: Bool
     let isFlowing: Bool
     let toggle: ((ID) -> Void)?
+    let toggleTitle: String
     let action: () -> Void
 
     @State private var isHovering = false
@@ -85,7 +87,7 @@ private struct BubbleView<ID: Hashable>: View {
         .accessibilityLabel("\(bubble.title), \(ByteFormatter.format(bubble.size)), yüzde \(percent) seçili")
         .contextMenu {
             if let toggle {
-                Button("Toplu Seçimi Değiştir") { toggle(bubble.id) }
+                Button(toggleTitle) { toggle(bubble.id) }
             }
         }
     }

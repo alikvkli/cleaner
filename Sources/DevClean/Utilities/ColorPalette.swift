@@ -31,8 +31,12 @@ enum ColorPalette {
     }
 
     static func color(for group: JunkGroup) -> Color {
+        tone(JunkGroup.allCases.firstIndex(of: group) ?? 0)
+    }
+
+    /// Kendi rengi olmayan listeler için sırayla dönen tonlar
+    static func tone(_ index: Int) -> Color {
         let tones: [UInt32] = [0x2F6FED, 0xD9731A, 0x0E8FB3, 0x9055C8, 0x17A58A, 0xB7860B, 0xE8552D, 0x5B50D6, 0x6B7280]
-        let index = JunkGroup.allCases.firstIndex(of: group) ?? 0
         return hex(tones[index % tones.count])
     }
 

@@ -592,6 +592,61 @@ final class DashboardViewModel {
         }
     }
 
+    // MARK: - Disk Haritası
+
+    let diskMap = DiskMapModel()
+
+    func startMapScan() {
+        refreshDiskStats()
+        diskMap.start(used: diskStats?.used ?? 0)
+    }
+
+    func trashMapSelection() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        // Seçimden sonra korumaya alınmış olabilir; kural taşımadan hemen önce yeniden uygulanır
+        let selected = diskMap.selection.items.filter { DiskMapPolicy.reason($0.path, home: home, protection: protection) == nil }
+        guard !selected.isEmpty, !isBusy else { return }
+
+        showCleaningProgress = true
+        cleanFailures = []
+        cleanProgressTotal = selected.count
+        cleanProgressCurrent = 0
+        cleanedSize = 0
+        appState = .cleaning
+
+        Task {
+            var moved: [DiskNode] = []
+            for item in selected {
+                cleanProgressCurrent += 1
+                cleanProgressMessage = "\(item.name) taşınıyor…"
+                let error = await Task.detached { () -> String? in
+                    do {
+                        try FileManager.default.trashItem(at: URL(fileURLWithPath: item.path), resultingItemURL: nil)
+                        return nil
+                    } catch { return error.localizedDescription }
+                }.value
+                if let error {
+                    cleanFailures.append(CleanFailure(name: item.name, message: error))
+                } else {
+                    cleanedSize += item.size
+                    moved.append(item)
+                }
+            }
+            let size = moved.reduce(Int64(0)) { $0 + $1.size }
+            if size > 0 {
+                HistoryService.addRecord(
+                    freedSize: size, categoryTypes: [.userData],
+                    details: moved.map { "Haritadan (\(ByteFormatter.format($0.size))): \($0.path)" }
+                )
+                loadHistory()
+            }
+            diskMap.remove(Set(moved.map(\.path)))
+            cleanSucceeded = !moved.isEmpty
+            appState = .cleaned(size)
+            cleanProgressMessage = moved.isEmpty ? "" : "Çöp Kutusu'na taşındı. Yer, çöpü boşaltınca açılır."
+        }
+    }
+
     // MARK: - Sistem Artıkları Metotları
 
     var selectedJunkItems: [JunkItem] { junkItems.filter(\.isSelected) }
