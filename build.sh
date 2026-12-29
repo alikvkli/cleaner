@@ -4,6 +4,7 @@
 #   ./build.sh            -> Release build al
 #   ./build.sh install    -> build al + /Applications'a kur ve aç
 #   ./build.sh dmg        -> build al + DevClean.dmg oluştur
+#   Testler: xcodebuild test -project DevClean.xcodeproj -scheme DevClean
 set -euo pipefail
 
 cd "$(dirname "$0")"

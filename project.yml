@@ -33,6 +33,23 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: NO
 
+  # Uygulamayı açmadan çalışır: kaynaklar doğrudan test paketine derlenir
+  DevCleanTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/DevCleanTests
+      - path: Sources/DevClean
+        excludes:
+          - DevCleanApp.swift
+          - Intents
+          - "**/*.xcassets"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fatalsoft.cleaner.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+
 schemes:
   DevClean:
     build:
@@ -40,5 +57,9 @@ schemes:
         DevClean: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - DevCleanTests
     archive:
       config: Release

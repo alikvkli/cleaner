@@ -27,6 +27,11 @@ jobs:
         run: |
           xcodebuild -version
           ./build.sh
+      - name: Testler
+        run: |
+          set -o pipefail
+          xcodebuild test -project DevClean.xcodeproj -scheme DevClean -destination "platform=macOS,arch=$(uname -m)" \
+            -derivedDataPath build 2>&1 | grep -E "error:|failed|passed|Executed|TEST"
       # Yalnızca okuyan komutlar; hiçbir şey silinmez
       - name: Terminal komutunu dene
         timeout-minutes: 5
