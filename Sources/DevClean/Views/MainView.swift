@@ -9,6 +9,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     case files = "Dosyalar"
     case map = "Harita"
     case junk = "Artıklar"
+    case background = "Arka Plan"
     case history = "Geçmiş"
 
     var id: String { rawValue }
@@ -30,6 +31,7 @@ struct MainView: View {
             case .files: FilesView(viewModel: viewModel)
             case .map: MapView(viewModel: viewModel)
             case .junk: JunkView(viewModel: viewModel)
+            case .background: BackgroundView(viewModel: viewModel)
             case .history: HistoryView(viewModel: viewModel)
             }
         }
@@ -90,6 +92,7 @@ struct MainView: View {
         case .files: return viewModel.filesMode == .large ? !viewModel.isScanningLargeFiles : !viewModel.duplicates.isScanning
         case .map: return !viewModel.diskMap.isScanning
         case .junk: return !viewModel.isScanningJunk
+        case .background: return !viewModel.background.isLoading
         case .history: return false
         }
     }
@@ -102,6 +105,7 @@ struct MainView: View {
         case .files: if viewModel.filesMode == .large { viewModel.startLargeFilesScan() } else { viewModel.startDuplicateScan() }
         case .map: viewModel.startMapScan()
         case .junk: viewModel.startJunkScan()
+        case .background: viewModel.background.refresh()
         case .history: break
         }
     }

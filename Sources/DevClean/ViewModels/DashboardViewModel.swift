@@ -620,6 +620,10 @@ final class DashboardViewModel {
         return await Task.detached { await GitSafety.risks(in: folders) }.value
     }
 
+    // MARK: - Arka Plan
+
+    let background = BackgroundModel()
+
     // MARK: - Projeler
 
     let projects = ProjectsModel()
