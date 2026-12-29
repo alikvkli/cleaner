@@ -10,33 +10,54 @@ enum DuplicateFinder {
 
     // MARK: Adaylar
 
+    /// Neye bakıldığı da tutulur: "kopya yok" ile "bakılamadı" karışmamalı
+    struct Candidates: Sendable {
+        var files: [DuplicateFile] = []
+        /// macOS'un okumaya izin vermediği klasörler
+        var unreadable: [String] = []
+        var skippedProjects = 0
+        var cloudOnly = 0
+    }
+
     /// Projelerin ve paketlerin içindeki kopyalar gereklidir; oralara girilmez
-    static func candidates(in roots: [URL], protection: ProtectionList, minSize: Int64 = minSize) -> [DuplicateFile] {
+    static func candidates(in roots: [URL], protection: ProtectionList, minSize: Int64 = minSize) -> Candidates {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [
             .isDirectoryKey, .isRegularFileKey, .fileSizeKey, .totalFileAllocatedSizeKey, .creationDateKey, .contentModificationDateKey
         ]
-        var result: [DuplicateFile] = []
+        var result = Candidates()
         var inodes: Set<String> = []
         for root in roots {
-            guard let files = fm.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
+            guard fm.fileExists(atPath: root.path) else { continue }
+            // Gezgin, izin verilmeyen klasörü boş gösterir; bu yüzden önce açıkça okunur
+            guard (try? fm.contentsOfDirectory(atPath: root.path)) != nil,
+                  let files = fm.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
+                result.unreadable.append(root.path)
+                continue
+            }
             for case let url as URL in files {
-                if Task.isCancelled { return [] }
+                if Task.isCancelled { return Candidates() }
                 guard let v = try? url.resourceValues(forKeys: keys) else { continue }
                 if v.isDirectory == true {
-                    if isProject(url) || DiskTreeBuilder.packages.contains(url.pathExtension.lowercased()) || isProtected(url.path, by: protection) {
+                    if isProject(url) {
+                        result.skippedProjects += 1
+                        files.skipDescendants()
+                    } else if DiskTreeBuilder.packages.contains(url.pathExtension.lowercased()) || isProtected(url.path, by: protection) {
                         files.skipDescendants()
                     }
                     continue
                 }
                 guard v.isRegularFile == true, let size = v.fileSize, Int64(size) >= minSize,
-                      // Yalnızca iCloud'da duran dosyayı okumak onu indirirdi
-                      v.totalFileAllocatedSize ?? size > 0, !isProtected(url.path, by: protection) else { continue }
+                      !isProtected(url.path, by: protection) else { continue }
                 let traits = StorageTraits(url)
-                guard !traits.isOnlyInCloud else { continue }
+                // Yalnızca iCloud'da duran dosyayı okumak onu indirirdi
+                if traits.isOnlyInCloud || v.totalFileAllocatedSize ?? size == 0 {
+                    result.cloudOnly += 1
+                    continue
+                }
                 // Aynı dosyanın ikinci adı (hard link) kopya değildir
                 if let inode = inode(url), !inodes.insert(inode).inserted { continue }
-                result.append(DuplicateFile(
+                result.files.append(DuplicateFile(
                     path: url.path, size: Int64(size), created: v.creationDate ?? .distantFuture,
                     modified: v.contentModificationDate ?? .distantPast, sharesStorage: traits.sharesStorage
                 ))

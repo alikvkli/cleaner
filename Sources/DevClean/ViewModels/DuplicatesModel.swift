@@ -11,8 +11,15 @@ final class DuplicatesModel {
     private(set) var hasScanned = false
     private(set) var compared = 0
     private(set) var total = 0
+    /// Son taramada neye bakıldı
+    private(set) var scanned = DuplicateFinder.Candidates()
 
-    @ObservationIgnored private var task: Task<[DuplicateGroup]?, Never>?
+    private struct Outcome: Sendable {
+        let scanned: DuplicateFinder.Candidates
+        let groups: [DuplicateGroup]
+    }
+
+    @ObservationIgnored private var task: Task<Outcome?, Never>?
     @ObservationIgnored private var scanID = 0
 
     var extraSize: Int64 { groups.reduce(0) { $0 + $1.extraSize } }
@@ -27,16 +34,16 @@ final class DuplicatesModel {
         scanID += 1
         let id = scanID
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let work = Task.detached(priority: .userInitiated) { () -> [DuplicateGroup]? in
-            let files = DuplicateFinder.candidates(in: DuplicateFinder.folders.map { home.appendingPathComponent($0) }, protection: protection)
-            let groups = DuplicateFinder.groups(files, progress: { done, total in
+        let work = Task.detached(priority: .userInitiated) { () -> Outcome? in
+            let scanned = DuplicateFinder.candidates(in: DuplicateFinder.folders.map { home.appendingPathComponent($0) }, protection: protection)
+            let groups = DuplicateFinder.groups(scanned.files, progress: { done, total in
                 Task { @MainActor in
                     guard self.scanID == id, self.isScanning else { return }
                     self.compared = max(self.compared, done)
                     self.total = total
                 }
             })
-            return Task.isCancelled ? nil : groups
+            return Task.isCancelled ? nil : Outcome(scanned: scanned, groups: groups)
         }
         task = work
         Task {
@@ -45,7 +52,8 @@ final class DuplicatesModel {
             isScanning = false
             task = nil
             guard let result else { return }
-            groups = result
+            groups = result.groups
+            scanned = result.scanned
             hasScanned = true
         }
     }

@@ -15,17 +15,37 @@ struct FilesView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Picker("Görünüm", selection: $viewModel.filesMode) {
-                ForEach(FilesMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 280)
+            modePicker
             switch viewModel.filesMode {
             case .large: LargeFilesView(viewModel: viewModel)
             case .duplicates: DuplicatesView(viewModel: viewModel)
             }
         }
+    }
+}
+
+private extension FilesView {
+    /// Üstteki bölüm seçiciyle aynı dil: gri kapsül, vurgu rengi yok
+    var modePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(FilesMode.allCases) { mode in
+                let isSelected = viewModel.filesMode == mode
+                Button { viewModel.filesMode = mode } label: {
+                    Text(mode.rawValue)
+                        .font(.callout.weight(isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(Color.primary.opacity(isSelected ? 0.1 : 0), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.primary.opacity(0.05), in: Capsule())
+        .padding(.top, 8)
     }
 }
 

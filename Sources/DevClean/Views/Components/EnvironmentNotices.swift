@@ -40,6 +40,27 @@ struct DiskAccessNotice: View {
     }
 }
 
+/// İzin verilmediği için bakılamayan klasörler
+struct FolderAccessNotice: View {
+    let paths: [String]
+
+    var body: some View {
+        if !paths.isEmpty {
+            NoticeCard(
+                icon: "lock.fill", title: "Okuma izni yok",
+                message: paths.map { FileManager.default.displayName(atPath: $0) }.joined(separator: ", ")
+                    + " okunamadı. Dosyalar ve Klasörler ayarından DevClean'e izin verip yeniden tara."
+            ) {
+                Button("Ayarları Aç") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct NoticeCard<Action: View>: View {
     let icon: String
     let title: String

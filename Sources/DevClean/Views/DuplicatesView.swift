@@ -17,10 +17,7 @@ struct DuplicatesView: View {
             } else if !model.hasScanned {
                 idle
             } else if model.groups.isEmpty {
-                OrbStage(
-                    color: ColorPalette.clean, level: 1, icon: "checkmark", title: "Kopya dosya yok",
-                    message: "Masaüstü, Belgeler, İndirilenler, Filmler ve Müzik klasörlerinde 1 MB üzeri kopya bulunamadı."
-                )
+                empty
             } else {
                 CanvasLayout { grid } panel: {
                     if let group = model.groups.first(where: { $0.id == focus }) { groupPanel(group) } else { summaryPanel }
@@ -37,6 +34,37 @@ struct DuplicatesView: View {
         } message: {
             Text("Her dosyanın en az bir kopyası yerinde kalır. Yer, Çöp Kutusu'nu boşalttığında açılır; o zamana kadar geri alabilirsin.")
         }
+    }
+
+    /// Bakılamayan klasör varken yeşil onay gösterilmez
+    private var empty: some View {
+        let hasUnreadable = !model.scanned.unreadable.isEmpty
+        return VStack(spacing: 0) {
+            OrbStage(
+                color: hasUnreadable ? ColorPalette.idle : ColorPalette.clean, level: hasUnreadable ? 0.5 : 1,
+                icon: hasUnreadable ? "lock.fill" : "checkmark",
+                title: hasUnreadable ? "Bazı klasörlere bakılamadı" : "Kopya dosya yok",
+                message: "\(model.scanned.files.count) dosya incelendi, içeriği aynı olan bulunamadı."
+            )
+            VStack(spacing: 14) {
+                if !skippedNote.isEmpty {
+                    Text(skippedNote)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                FolderAccessNotice(paths: model.scanned.unreadable)
+            }
+            .frame(width: 440)
+            .padding(.bottom, 40)
+        }
+    }
+
+    private var skippedNote: String {
+        var parts: [String] = []
+        if model.scanned.skippedProjects > 0 { parts.append("\(model.scanned.skippedProjects) proje klasörü") }
+        if model.scanned.cloudOnly > 0 { parts.append("yalnızca iCloud'da duran \(model.scanned.cloudOnly) dosya") }
+        return parts.isEmpty ? "" : "Atlananlar: " + parts.joined(separator: ", ") + "."
     }
 
     private var idle: some View {
@@ -95,6 +123,7 @@ struct DuplicatesView: View {
                 note: "Fazla kopyalar toplam \(ByteFormatter.format(model.extraSize)) kaplıyor"
             )
         } content: {
+            FolderAccessNotice(paths: model.scanned.unreadable)
             PanelSection(title: "\(model.groups.count) dosyanın kopyası var", note: "Hangilerinin kalacağını görmek için bir dosya seç.") {
                 if model.selectedCount > 0 {
                     Button("Hiçbiri") { model.clearSelection() }
