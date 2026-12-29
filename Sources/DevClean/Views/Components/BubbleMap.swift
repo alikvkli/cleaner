@@ -36,19 +36,15 @@ struct BubbleMap<ID: Hashable>: View {
                     .contentShape(Rectangle())
                     .onTapGesture { focus = nil }
 
-                GlassGroup(spacing: 0) {
-                    ZStack {
-                        ForEach(Array(zip(bubbles, circles)), id: \.0.id) { bubble, circle in
-                            BubbleView(
-                                bubble: bubble, radius: circle.r, isFocused: focus == bubble.id,
-                                isDimmed: focus != nil && focus != bubble.id, isFlowing: isFlowing, toggle: toggle
-                            ) {
-                                focus = focus == bubble.id ? nil : bubble.id
-                            }
-                            .position(x: circle.x, y: circle.y)
-                            .transition(.scale.combined(with: .opacity))
-                        }
+                ForEach(Array(zip(bubbles, circles)), id: \.0.id) { bubble, circle in
+                    BubbleView(
+                        bubble: bubble, radius: circle.r, isFocused: focus == bubble.id,
+                        isDimmed: focus != nil && focus != bubble.id, isFlowing: isFlowing, toggle: toggle
+                    ) {
+                        focus = focus == bubble.id ? nil : bubble.id
                     }
+                    .position(x: circle.x, y: circle.y)
+                    .transition(.scale.combined(with: .opacity))
                 }
             }
             .animation(.spring(duration: 0.6), value: circles)

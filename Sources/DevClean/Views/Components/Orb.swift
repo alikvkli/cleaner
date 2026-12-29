@@ -39,16 +39,11 @@ struct Orb<Content: View>: View {
         .contentShape(Circle())
     }
 
-    /// Kürenin boş kısmı; üstündeki beyaz yazı okunacak kadar koyudur
-    @ViewBuilder
+    /// Kürenin boş kısmı; üstündeki beyaz yazı okunacak kadar koyudur.
+    /// Bilerek sistem camı (glassEffect) değil: o katman kürenin içindeki sıvı ve yazıyı örtüyor.
     private var vessel: some View {
-        if #available(macOS 26.0, *) {
-            Circle().fill(color.opacity(0.45))
-                .glassEffect(.regular.tint(color.opacity(0.55)), in: Circle())
-        } else {
-            Circle().fill(color)
-                .overlay(Circle().fill(colorScheme == .dark ? Color.black.opacity(0.5) : Color.white.opacity(0.22)))
-        }
+        Circle().fill(color)
+            .overlay(Circle().fill(colorScheme == .dark ? Color.black.opacity(0.5) : Color.white.opacity(0.22)))
     }
 
     @ViewBuilder
