@@ -172,6 +172,6 @@ struct CleanConfirmSheet: View {
         }
         return results
             .flatMap(\.targets)
-            .filter { $0.isSelected && $0.riskLevel == .high && !$0.isManual && $0.exists && $0.size > 0 }
+            .filter { $0.isSelected && $0.riskLevel == .high && $0.exists && $0.size > 0 }
     }
 }

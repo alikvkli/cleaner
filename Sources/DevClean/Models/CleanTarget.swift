@@ -10,7 +10,6 @@ enum CleanAction: Hashable {
     case simctlData(udid: String) // Kapalı simülatörün yeniden üretilebilir verisini boşalt
     case trashItem            // Çöp Kutusu'na taşı (geri alınabilir)
     case admin(AdminTask)     // Yönetici parolası gerekir
-    case manual(String)       // Uygulama silemez; ilgili ayarı açar
     case simctlDevice(String)
     case simctlRuntime(String)
     case dockerContainer(String)
@@ -46,11 +45,6 @@ struct CleanTarget: Identifiable, Hashable {
     var exists: Bool = false       // Dizin/dosya mevcut mu
     var itemCount: Int = 0         // Bulunan öğe sayısı (proje taramada)
     var action: CleanAction = .deleteFiles
-
-    var isManual: Bool {
-        if case .manual = action { return true }
-        return false
-    }
 
     // Yüksek riskli hedefler varsayılan olarak seçili değil
     var defaultSelected: Bool {

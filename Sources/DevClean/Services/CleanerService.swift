@@ -114,7 +114,7 @@ actor CleanerService {
 
     /// Seçilen hedefleri temizle
     func clean(results: [ScanResult], progress: @escaping (CleanProgress) -> Void) async -> CleanReport {
-        let targets = results.flatMap(\.targets).filter { $0.isSelected && $0.exists && $0.size > 0 && !$0.isManual }
+        let targets = results.flatMap(\.targets).filter { $0.isSelected && $0.exists && $0.size > 0 }
             .sorted { $0.action.order < $1.action.order }
         let scanned = results.flatMap(\.scannedTargets).filter(\.isSelected)
         let total = targets.count + scanned.count
@@ -208,7 +208,7 @@ actor CleanerService {
             // Taramadan sonra açılmış simülatörün verisine dokunulmaz
             guard await DeepScanService.isSimulatorShutdown(udid) else { throw ShellService.ShellError(message: "Simülatör açık; kapatıp yeniden dene") }
             return try delete(target.path, keepRoot: true)
-        case .trashItem, .admin, .manual:
+        case .trashItem, .admin:
             throw ShellService.ShellError(message: "Desteklenmeyen işlem")
         case .brewCleanup:
             // brew, önbelleğin yanında eski sürümleri de kaldırır; brew yoksa yalnızca önbellek silinir

@@ -13,6 +13,7 @@ enum ByteFormatter {
 
     /// Int64 byte değerini okunabilir formata çevirir (ör. "4.8 GB")
     static func format(_ bytes: Int64) -> String {
-        formatter.string(fromByteCount: bytes)
+        // Sistem biçimleyicisi sıfırı İngilizce "0 bytes" yazıyor
+        bytes == 0 ? "0 KB" : formatter.string(fromByteCount: bytes)
     }
 }

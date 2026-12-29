@@ -129,8 +129,6 @@ struct PanelRow: View {
     let detail: String
     let size: Int64
     let isSelected: Bool
-    /// true: uygulama içinden silinemez; onay kutusu yerine ayarı açan düğme gösterilir
-    var isManual = false
     var truncation: Text.TruncationMode = .tail
     var tooltip = ""
     var revealURL: URL? = nil
@@ -140,16 +138,8 @@ struct PanelRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Group {
-                if isManual {
-                    Button(action: toggle) { Image(systemName: "arrow.up.forward.app") }
-                        .buttonStyle(.borderless)
-                        .help("İlgili ayarı aç")
-                } else {
-                    NativeCheckbox(state: isSelected ? .on : .off, label: title, action: toggle)
-                }
-            }
-            .frame(width: 16)
+            NativeCheckbox(state: isSelected ? .on : .off, label: title, action: toggle)
+                .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .lineLimit(1)

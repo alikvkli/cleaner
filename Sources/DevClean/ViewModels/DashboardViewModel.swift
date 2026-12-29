@@ -314,7 +314,7 @@ final class DashboardViewModel {
                 if attempted.contains(result.categoryType) { result.scannedTargets[j].isSelected = false }
             }
 
-            result.totalSize = result.targets.filter { !$0.isManual }.reduce(0) { $0 + $1.size }
+            result.totalSize = result.targets.reduce(0) { $0 + $1.size }
                 + result.scannedTargets.reduce(0) { $0 + $1.size }
             scanResults[i] = result
         }
@@ -353,16 +353,6 @@ final class DashboardViewModel {
               let targetIndex = scanResults[resultIndex].targets.firstIndex(where: { $0.id == targetId }) else {
             return
         }
-        let target = scanResults[resultIndex].targets[targetIndex]
-        // Uygulamanın silemediği öğeler seçilmez, ilgili ayar açılır
-        if case .manual(let link) = target.action {
-            if link == "xcode", let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
-                NSWorkspace.shared.open(app)
-            } else if let url = URL(string: link) {
-                NSWorkspace.shared.open(url)
-            }
-            return
-        }
         scanResults[resultIndex].targets[targetIndex].isSelected.toggle()
     }
 
@@ -380,7 +370,7 @@ final class DashboardViewModel {
         // Geri getirilemeyecek veriler toplu seçime girmez; elle yapılmış seçimlerine de dokunulmaz
         let fixed = scanResults[index].targets.indices.filter {
             let t = scanResults[index].targets[$0]
-            return t.exists && t.size > 0 && t.riskLevel != .high && !t.isManual
+            return t.exists && t.size > 0 && t.riskLevel != .high
         }
         let scanned = scanResults[index].scannedTargets.indices.filter {
             !scanResults[index].scannedTargets[$0].needsReview

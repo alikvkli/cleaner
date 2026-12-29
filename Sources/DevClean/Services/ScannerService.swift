@@ -62,13 +62,12 @@ actor ScannerService {
                 let all = resultsMap.values.flatMap(\.targets) + targets
                 let running = await DockerService.status() == .running
                 for target in await UserChoiceScan.targets(covered: all, dockerRunning: running) {
-                    let counted = target.isManual ? 0 : target.size // silinemeyen alan "temizlenebilir" sayılmaz
                     if target.categoryType == category.type || resultsMap[target.categoryType] == nil {
-                        totalSize += counted
+                        totalSize += target.size
                         targets.append(target)
                     } else {
                         resultsMap[target.categoryType]?.targets.append(target)
-                        resultsMap[target.categoryType]?.totalSize += counted
+                        resultsMap[target.categoryType]?.totalSize += target.size
                     }
                 }
             }

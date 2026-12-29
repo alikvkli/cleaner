@@ -11,7 +11,6 @@ struct ResultItem: Identifiable {
     let size: Int64
     let isSelected: Bool
     let risk: RiskLevel
-    let isManual: Bool
     let toggle: () -> Void
 
     var needsReview: Bool { risk == .high }
@@ -24,9 +23,9 @@ extension ResultItem {
         let fixed = result.targets.filter { $0.exists && $0.size > 0 }.map { t in
             ResultItem(
                 id: t.id, title: t.name,
-                detail: t.isManual ? "Ayarlardan kaldırılır" : describe(t.riskLevel, t.description),
+                detail: describe(t.riskLevel, t.description),
                 path: t.path.path, size: t.size, isSelected: t.isSelected,
-                risk: t.isManual ? .high : t.riskLevel, isManual: t.isManual
+                risk: t.riskLevel
             ) { viewModel.toggleTarget(t.id, in: type) }
         }
         let scanned = result.scannedTargets.map { s in
@@ -35,7 +34,7 @@ extension ResultItem {
                 detail: s.isTrackedByGit ? "Git'te takip ediliyor; Çöp Kutusu'na taşınır"
                     : (s.lastUsedDescription ?? "Proje derleme / bağımlılık dizini"),
                 path: s.path.path, size: s.size, isSelected: s.isSelected,
-                risk: s.needsReview ? .high : s.riskLevel, isManual: false
+                risk: s.needsReview ? .high : s.riskLevel
             ) { viewModel.toggleScannedTarget(s.id, in: type) }
         }
         return (fixed + scanned).sorted { $0.size > $1.size }

@@ -132,7 +132,12 @@ struct CleanView: View {
     }
 
     private func shortName(_ type: CategoryType) -> String {
-        type.displayName.components(separatedBy: " / ").first ?? type.displayName
+        switch type {
+        case .appCache: return "Önbellekler"
+        case .userData: return "Veriler"
+        case .system: return "macOS"
+        default: return type.displayName.components(separatedBy: " / ").first ?? type.displayName
+        }
     }
 
     @ViewBuilder
@@ -206,7 +211,7 @@ struct CleanView: View {
     private func row(_ item: ResultItem) -> some View {
         PanelRow(
             title: item.title, detail: item.detail, size: item.size, isSelected: item.isSelected,
-            isManual: item.isManual, tooltip: item.path,
+            tooltip: item.path,
             revealURL: item.path.hasPrefix("/") ? URL(fileURLWithPath: item.path) : nil, toggle: item.toggle
         )
     }

@@ -78,7 +78,7 @@ private struct BubbleView<ID: Hashable>: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(isHovering ? 1.03 : 1)
-        .opacity(isDimmed ? 0.45 : 1)
+        .opacity(isDimmed ? 0.75 : 1)
         .animation(.snappy(duration: 0.2), value: isHovering)
         .onHover { isHovering = $0 }
         .help("\(bubble.title): \(ByteFormatter.format(bubble.size)), %\(percent) seçili")

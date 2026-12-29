@@ -69,8 +69,9 @@ enum UserChoiceScan {
     private static let large: Int64 = 50_000_000
 
     static func targets(covered: [CleanTarget], dockerRunning: Bool) async -> [CleanTarget] {
+        // macOS'un koruduğu (SIP) veriler de listelenmez: buradan silinemezler
         // Uygulama paketleri burada listelenmez: kaldırma işi "Uygulama Temizliği" ekranındadır
-        admin() + protectedAssets() + otherFolders(covered: covered, dockerRunning: dockerRunning)
+        admin() + otherFolders(covered: covered, dockerRunning: dockerRunning)
     }
 
     private static func target(_ url: URL, _ name: String, _ detail: String, _ size: Int64, _ action: CleanAction, _ type: CategoryType = .userData) -> CleanTarget {
@@ -82,26 +83,6 @@ enum UserChoiceScan {
         AdminTask.allCases.compactMap { task in
             let size = task.size()
             return size < 5_000_000 ? nil : target(URL(fileURLWithPath: task.paths[0]), task.title, task.detail, size, .admin(task), .system)
-        }
-    }
-
-    /// SIP koruması altında: hiçbir uygulama silemez, yalnızca ilgili ayardan kaldırılabilir.
-    private static func protectedAssets() -> [CleanTarget] {
-        children(URL(fileURLWithPath: "/System/Library/AssetsV2")).compactMap { url in
-            let name = url.lastPathComponent.replacingOccurrences(of: "com_apple_MobileAsset_", with: "")
-            guard name != "iOSSimulatorRuntime", !name.hasSuffix("SimulatorRuntime") else { return nil } // kendi satırı var
-            let size = FileSizeService.size(at: url)
-            guard size >= large else { return nil }
-            let (label, where_, link): (String, String, String)
-            let type: CategoryType = name.contains("DeveloperDocumentation") ? .macos : .system
-            if name.contains("DeveloperDocumentation") {
-                (label, where_, link) = ("Xcode geliştirici belgeleri", "Xcode → Settings → Components", "xcode")
-            } else if name.contains("Siri") {
-                (label, where_, link) = ("Siri verisi: \(name)", "Siri ayarları; kapatınca macOS silmeyebilir", "x-apple.systempreferences:com.apple.Siri-Settings.extension")
-            } else {
-                (label, where_, link) = ("macOS verisi: \(name)", "macOS yönetir; Depolama ayarları", "x-apple.systempreferences:com.apple.settings.Storage")
-            }
-            return target(url, label, "macOS koruması (SIP) nedeniyle uygulamalar silemez • \(where_)", size, .manual(link), type)
         }
     }
 
