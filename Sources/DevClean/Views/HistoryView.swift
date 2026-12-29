@@ -2,71 +2,37 @@ import SwiftUI
 import AppKit
 
 // MARK: - Geçmiş
-// Üstte cam özet widget'ları, altta aya göre gruplanmış paneller;
-// açılınca ayrıntılar ad / yol / boyut olarak ayrı satırlarda; sağ tık ile Finder'da gösterilir.
+// Solda toplam ve aylık grafik, altında temizlikler; sağda seçilen temizliğin dökümü.
 
 struct HistoryView: View {
     @Bindable var viewModel: DashboardViewModel
     @State private var confirmClear = false
-    @State private var expanded: Set<UUID> = []
+    @State private var selection: UUID?
 
     private static let locale = Locale(identifier: "tr_TR")
 
-    private static let monthFormatter: DateFormatter = {
+    private static func formatter(_ template: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = locale
-        f.setLocalizedDateFormatFromTemplate("LLLL yyyy")
+        f.setLocalizedDateFormatFromTemplate(template)
         return f
-    }()
-
-    private static let rowFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = locale
-        f.setLocalizedDateFormatFromTemplate("d MMMM EEEE HH:mm")
-        return f
-    }()
-
-    /// Kayıtlar aya göre gruplanır (en yeni ay üstte)
-    private var sections: [(title: String, records: [CleanHistoryItem])] {
-        let grouped = Dictionary(grouping: viewModel.historyRecords) {
-            Self.monthFormatter.string(from: $0.date)
-        }
-        return grouped
-            .map { (title: $0.key, records: $0.value.sorted { $0.date > $1.date }) }
-            .sorted { ($0.records.first?.date ?? .distantPast) > ($1.records.first?.date ?? .distantPast) }
     }
 
-    private var totalFreed: Int64 {
-        viewModel.historyRecords.reduce(0) { $0 + $1.freedSize }
-    }
+    private static let monthFormatter = formatter("LLL")
+    private static let rowFormatter = formatter("d MMMM yyyy HH:mm")
+
+    private var records: [CleanHistoryItem] { viewModel.historyRecords.sorted { $0.date > $1.date } }
+    private var totalFreed: Int64 { records.reduce(0) { $0 + $1.freedSize } }
 
     var body: some View {
         Group {
-            if viewModel.historyRecords.isEmpty {
-                PlaceholderView(
-                    icon: "clock.arrow.circlepath", title: "Henüz temizlik yapılmadı",
-                    message: "Yaptığın temizlikler burada listelenir."
+            if records.isEmpty {
+                OrbStage(
+                    color: ColorPalette.idle, level: 0, icon: "clock",
+                    title: "Henüz temizlik yok", message: "Yaptığın temizlikler burada birikecek."
                 )
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        summary
-                        ForEach(sections, id: \.title) { section in
-                            monthSection(section.title, section.records)
-                        }
-                    }
-                    .padding(GlassMetrics.pagePadding)
-                }
-            }
-        }
-        .navigationTitle("Geçmiş")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { confirmClear = true } label: {
-                    Label("Geçmişi Sil…", systemImage: "trash")
-                }
-                .help("Geçmişi Sil…")
-                .disabled(viewModel.historyRecords.isEmpty || viewModel.isBusy)
+                CanvasLayout { canvas } panel: { panel }
             }
         }
         .confirmationDialog("Geçmiş silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -79,108 +45,135 @@ struct HistoryView: View {
         }
     }
 
-    // MARK: - Özet
+    // MARK: - Tuval
 
-    private var summary: some View {
-        GlassGroup {
-            HStack(spacing: GlassMetrics.spacing) {
-                StatWidget(title: "Toplam kazanılan", icon: "externaldrive", value: ByteFormatter.format(totalFreed))
-                StatWidget(title: "Temizlik sayısı", icon: "sparkles", value: "\(viewModel.historyRecords.count)")
-                StatWidget(title: "Son temizlik", icon: "clock", value: lastCleanText)
-            }
-        }
-    }
-
-    private var lastCleanText: String {
-        guard let last = viewModel.historyRecords.map(\.date).max() else { return "—" }
-        let f = RelativeDateTimeFormatter()
-        f.locale = Self.locale
-        f.unitsStyle = .full
-        return f.localizedString(for: last, relativeTo: Date())
-    }
-
-    // MARK: - Ay grubu
-
-    private func monthSection(_ title: String, _ records: [CleanHistoryItem]) -> some View {
-        let total = records.reduce(Int64(0)) { $0 + $1.freedSize }
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: title.capitalized(with: Self.locale)) {
-                Text(ByteFormatter.format(total))
-            }
-
-            VStack(spacing: 0) {
-                ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
-                    if index > 0 { Divider().padding(.leading, 86).padding(.trailing, 16) }
-                    recordBlock(record)
+    private var canvas: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 36) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Bugüne kadar açılan yer")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                    Text(ByteFormatter.format(totalFreed))
+                        .font(.system(size: 72, weight: .bold).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+                chart
+                LazyVStack(spacing: 4) {
+                    ForEach(records) { recordRow($0) }
                 }
             }
-            .contentPanel()
+            .padding(.horizontal, 36)
+            .padding(.vertical, 20)
         }
     }
 
-    // MARK: - Kayıt satırı
+    private struct Month: Identifiable {
+        let id: Int
+        let label: String
+        let size: Int64
+    }
 
-    private func recordBlock(_ record: CleanHistoryItem) -> some View {
-        let isOpen = expanded.contains(record.id)
-        let hasDetails = !record.details.isEmpty
+    /// Son 12 ay; temizlik yapılmayan aylar boş görünür
+    private var months: [Month] {
+        let calendar = Calendar.current
+        return (0..<12).reversed().compactMap { back in
+            guard let date = calendar.date(byAdding: .month, value: -back, to: Date()) else { return nil }
+            let size = records
+                .filter { calendar.isDate($0.date, equalTo: date, toGranularity: .month) }
+                .reduce(Int64(0)) { $0 + $1.freedSize }
+            return Month(id: back, label: Self.monthFormatter.string(from: date), size: size)
+        }
+    }
 
-        return VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                DisclosureChevron(isOpen: isOpen)
-                    .opacity(hasDetails ? 1 : 0)
-
-                if let first = record.categoryTypes.first {
-                    CategoryBadge(type: first, size: 34)
-                } else {
-                    Image(systemName: "trash")
-                        .frame(width: 34, height: 34)
+    private var chart: some View {
+        let data = months
+        let peak = max(data.map(\.size).max() ?? 0, 1)
+        return HStack(alignment: .bottom, spacing: 12) {
+            ForEach(data) { month in
+                VStack(spacing: 8) {
+                    Capsule()
+                        .fill(month.size > 0 ? ColorPalette.idle.gradient : Color.primary.opacity(0.1).gradient)
+                        .frame(maxWidth: 34)
+                        .frame(height: month.size > 0 ? max(170 * Double(month.size) / Double(peak), 34) : 8)
+                    Text(month.label)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity)
+                .help("\(month.label): \(ByteFormatter.format(month.size))")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(month.label), \(ByteFormatter.format(month.size))")
+            }
+        }
+        .frame(height: 200, alignment: .bottom)
+    }
 
+    private func recordRow(_ record: CleanHistoryItem) -> some View {
+        Button { selection = selection == record.id ? nil : record.id } label: {
+            HStack(spacing: 14) {
+                HStack(spacing: -10) {
+                    ForEach(Array(record.categoryTypes.prefix(4)), id: \.self) { CategoryBadge(type: $0, size: 34) }
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.rowFormatter.string(from: record.date))
+                    Text(Self.rowFormatter.string(from: record.date)).font(.body.weight(.medium))
                     Text(categorySummary(record))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-
                 Spacer(minLength: 12)
-
-                Text(record.formattedSize)
-                    .monospacedDigit()
+                Text(record.formattedSize).font(.title3.weight(.semibold).monospacedDigit())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                selection == record.id ? Color.accentColor.opacity(0.18) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
             .contentShape(Rectangle())
-            .onTapGesture {
-                guard hasDetails else { return }
-                withAnimation(.snappy(duration: 0.25)) {
-                    if isOpen { expanded.remove(record.id) } else { expanded.insert(record.id) }
-                }
-            }
-
-            if isOpen {
-                VStack(spacing: 0) {
-                    ForEach(Array(record.details.enumerated()), id: \.offset) { _, detail in
-                        detailRow(HistoryDetail(detail))
-                    }
-                }
-                .padding(.vertical, 6)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.leading, 74)
-                .padding(.trailing, 10)
-                .padding(.bottom, 10)
-            }
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -14)
+    }
+
+    // MARK: - Panel
+
+    @ViewBuilder
+    private var panel: some View {
+        if let record = records.first(where: { $0.id == selection }) {
+            PanelScaffold {
+                PanelTotal(
+                    caption: Self.rowFormatter.string(from: record.date), value: record.formattedSize,
+                    note: categorySummary(record)
+                )
+            } content: {
+                ForEach(Array(record.details.enumerated()), id: \.offset) { _, detail in
+                    detailRow(HistoryDetail(detail))
+                }
+            } footer: { clearButton }
+        } else {
+            PanelScaffold {
+                PanelTotal(caption: "Temizlik sayısı", value: "\(records.count)", note: "Son temizlik \(lastCleanText)")
+            } content: {
+                Text("Nelerin silindiğini görmek için bir temizlik seç.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+            } footer: { clearButton }
+        }
+    }
+
+    private var clearButton: some View {
+        PanelButton(title: "Geçmişi Sil…", prominent: false) { confirmClear = true }
+            .disabled(viewModel.isBusy)
     }
 
     private func detailRow(_ detail: HistoryDetail) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(detail.name)
-                    .font(.callout)
-                    .lineLimit(1)
+                Text(detail.name).lineLimit(1)
                 if let path = detail.path {
                     Text((path as NSString).abbreviatingWithTildeInPath)
                         .font(.caption)
@@ -189,14 +182,12 @@ struct HistoryView: View {
                         .truncationMode(.middle)
                 }
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
             if let size = detail.size {
-                Text(size)
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                Text(size).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .contextMenu {
@@ -215,6 +206,14 @@ struct HistoryView: View {
     }
 
     // MARK: - Yardımcılar
+
+    private var lastCleanText: String {
+        guard let last = records.first?.date else { return "—" }
+        let f = RelativeDateTimeFormatter()
+        f.locale = Self.locale
+        f.unitsStyle = .full
+        return f.localizedString(for: last, relativeTo: Date())
+    }
 
     /// "Node.js, Flutter · 16 öğe"
     private func categorySummary(_ record: CleanHistoryItem) -> String {

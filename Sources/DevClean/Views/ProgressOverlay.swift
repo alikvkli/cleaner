@@ -8,6 +8,10 @@ struct ProgressOverlay: View {
     private var isCleaning: Bool { viewModel.appState == .cleaning }
     private var isComplete: Bool { viewModel.cleanSucceeded && viewModel.cleanFailures.isEmpty }
 
+    private var progress: Double {
+        min(Double(viewModel.cleanProgressCurrent) / Double(max(viewModel.cleanProgressTotal, 1)), 1)
+    }
+
     private var title: String {
         if isCleaning { return "Temizleniyor" }
         if isComplete { return "Temizlik tamamlandı" }
@@ -15,20 +19,26 @@ struct ProgressOverlay: View {
     }
 
     var body: some View {
-        OverlayPanel(width: viewModel.cleanFailures.isEmpty ? 340 : 440) {
-            if isCleaning {
-                ProgressView()
-                    .controlSize(.large)
-            } else {
-                Image(systemName: isComplete ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(isComplete ? Color.green : Color.orange)
-                    .transition(.scale.combined(with: .opacity))
+        OverlayPanel(width: viewModel.cleanFailures.isEmpty ? 360 : 440) {
+            // Temizlik ilerledikçe küredeki sıvı boşalır
+            Orb(
+                color: isCleaning ? ColorPalette.idle : (isComplete ? ColorPalette.clean : Color.orange),
+                level: isCleaning ? 1 - progress : 1, isFlowing: isCleaning
+            ) {
+                if isCleaning {
+                    Text("%\(Int((progress * 100).rounded()))")
+                        .font(.system(size: 38, weight: .bold).monospacedDigit())
+                } else {
+                    Image(systemName: isComplete ? "checkmark" : "exclamationmark")
+                        .font(.system(size: 54, weight: .bold))
+                }
             }
+            .frame(width: 170, height: 170)
+            .padding(.bottom, 8)
 
             VStack(spacing: 4) {
                 Text(title)
-                    .font(.headline)
+                    .font(.title2.weight(.bold))
                 Text(viewModel.cleanProgressMessage)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

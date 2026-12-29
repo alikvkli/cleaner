@@ -32,12 +32,23 @@ enum Main {
 }
 
 struct DevCleanApp: App {
+    @State private var tab: AppTab = .clean
+
     var body: some Scene {
         WindowGroup {
-            MainView()
+            MainView(tab: $tab)
                 .frame(minWidth: 960, minHeight: 640)
         }
-        .windowStyle(.titleBar)
-        .defaultSize(width: 1100, height: 720)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1220, height: 780)
+        .commands {
+            // ⌘1–⌘5 ile sekmeler arasında geçiş
+            CommandMenu("Git") {
+                ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, item in
+                    Button(item.rawValue) { tab = item }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+            }
+        }
     }
 }

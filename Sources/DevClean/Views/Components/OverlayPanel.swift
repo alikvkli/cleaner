@@ -18,7 +18,7 @@ struct OverlayPanel<Content: View>: View {
             VStack(spacing: 18) { content }
                 .padding(28)
                 .frame(width: width)
-                .glassPanel(cornerRadius: GlassMetrics.overlayRadius)
+                .glassPanel(cornerRadius: 34)
         }
         .transition(.opacity)
     }

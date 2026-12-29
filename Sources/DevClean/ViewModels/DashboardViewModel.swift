@@ -67,6 +67,8 @@ final class DashboardViewModel {
     var scanStepsTotal: Int { CategoryType.allCases.count + 1 }
     var scanStepsDone: Int { scannedCategories.count + (projectScanDone ? 1 : 0) }
     var scanFoundSize: Int64 = 0
+    /// Tarama sürerken kategori bazında bulunanlar (baloncuklar canlı belirir)
+    var scanFound: [CategoryType: Int64] = [:]
 
     // Temizleme ilerleme
     var cleanProgressMessage = ""
@@ -153,6 +155,7 @@ final class DashboardViewModel {
         projectScanDone = false
         scanStatusText = "Hazırlanıyor"
         scanFoundSize = 0
+        scanFound = [:]
 
         scanTask = Task {
             let startTime = Date()
@@ -207,13 +210,15 @@ final class DashboardViewModel {
         case .projectsDone:
             projectScanDone = true
 
-        case .foundScannedTarget(let scanned, _):
+        case .foundScannedTarget(let scanned, let type):
             scanFoundSize += scanned.size
+            scanFound[type, default: 0] += scanned.size
             scanProgressMessage = "\(scanned.parentProject)/\(scanned.patternName): \(ByteFormatter.format(scanned.size))"
 
         case .categoryDone(let type, let size):
             scannedCategories.insert(type)
             scanFoundSize += size
+            scanFound[type, default: 0] += size
             if size > 0 {
                 scanProgressMessage = "\(type.displayName): \(ByteFormatter.format(size)) bulundu"
             }

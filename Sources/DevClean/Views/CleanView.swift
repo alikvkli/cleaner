@@ -1,0 +1,231 @@
+import SwiftUI
+
+// MARK: - Temizle
+// Küreye dokun → baloncuklar tarama sürerken belirir → sıvı seçimi gösterir → temizle.
+
+struct CleanView: View {
+    var viewModel: DashboardViewModel
+    @State private var focus: CategoryType?
+
+    var body: some View {
+        Group {
+            if viewModel.isScanning {
+                CanvasLayout { scanningCanvas } panel: { scanningPanel }
+            } else if viewModel.hasResults {
+                CanvasLayout {
+                    BubbleMap(bubbles: bubbles, focus: $focus) { viewModel.toggleAll(in: $0) }
+                        .padding(16)
+                } panel: {
+                    if let focus, let result = viewModel.result(for: focus), result.hasContent {
+                        categoryPanel(result)
+                    } else {
+                        summaryPanel
+                    }
+                }
+            } else {
+                idle
+            }
+        }
+        .animation(.snappy(duration: 0.35), value: viewModel.appState)
+        .onChange(of: viewModel.isScanning) { _, _ in focus = nil }
+    }
+
+    // MARK: - Başlangıç: kürenin kendisi düğmedir
+
+    private var idle: some View {
+        let isClean = !viewModel.scanResults.isEmpty
+        return GeometryReader { geo in ScrollView {
+            VStack(spacing: 34) {
+                Button { viewModel.startScan() } label: {
+                    Orb(
+                        color: isClean ? ColorPalette.clean : ColorPalette.idle,
+                        level: viewModel.diskStats?.usagePercentage ?? 0.6
+                    ) {
+                        VStack(spacing: 4) {
+                            Text(isClean ? "Temiz" : "Tara").font(.system(size: 46, weight: .bold))
+                            if let disk = viewModel.diskStats {
+                                Text("\(ByteFormatter.format(disk.free)) boş").font(.title3.monospacedDigit())
+                            }
+                        }
+                    }
+                    .frame(width: 300, height: 300)
+                }
+                .buttonStyle(OrbButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .accessibilityLabel(isClean ? "Yeniden tara" : "Tara")
+
+                VStack(spacing: 8) {
+                    Text(isClean ? "Temizlenecek bir şey yok" : "Mac'inde yer aç")
+                        .font(.largeTitle.weight(.bold))
+                    Text(isClean
+                         ? "Yeniden taramak için küreye dokun."
+                         : "Taramak için küreye dokun. Sen onaylamadan hiçbir şey silinmez.")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(spacing: 12) {
+                    DiskAccessNotice(viewModel: viewModel)
+                    DockerNotice(viewModel: viewModel)
+                }
+                .frame(width: 440)
+            }
+            .padding(.vertical, 40)
+            .frame(maxWidth: .infinity, minHeight: geo.size.height)
+        } }
+    }
+
+    // MARK: - Tarama: bulunan her kategori anında baloncuk olur
+
+    @ViewBuilder
+    private var scanningCanvas: some View {
+        let found = CategoryType.allCases.compactMap { type -> Bubble<CategoryType>? in
+            guard let size = viewModel.scanFound[type], size > 0 else { return nil }
+            return bubble(type, size: size, level: 0.12)
+        }
+        if found.isEmpty {
+            OrbStage(
+                color: ColorPalette.idle, level: 0.5, icon: "magnifyingglass",
+                title: "Bakılıyor…", message: "Bulunanlar burada belirecek.", isFlowing: true
+            )
+        } else {
+            BubbleMap(bubbles: found, focus: .constant(nil), isFlowing: true)
+                .padding(16)
+        }
+    }
+
+    private var scanningPanel: some View {
+        PanelScaffold {
+            PanelTotal(
+                caption: "Şu ana kadar bulunan", value: ByteFormatter.format(viewModel.scanFoundSize),
+                note: viewModel.scanStatusText
+            )
+            StepProgress(done: viewModel.scanStepsDone, total: viewModel.scanStepsTotal, size: 0)
+        } content: {
+            Text("Tarama sürerken diğer sekmelere geçebilirsin.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+        } footer: {
+            PanelButton(title: "Durdur", prominent: false) { viewModel.cancelScan() }
+                .keyboardShortcut(.cancelAction)
+        }
+    }
+
+    // MARK: - Sonuç özeti
+
+    private var results: [ScanResult] {
+        viewModel.categoriesWithContent.sorted { $0.totalSize > $1.totalSize }
+    }
+
+    private var bubbles: [Bubble<CategoryType>] {
+        results.map {
+            bubble($0.categoryType, size: $0.totalSize, level: Double($0.selectedSize) / Double(max($0.totalSize, 1)))
+        }
+    }
+
+    private func bubble(_ type: CategoryType, size: Int64, level: Double) -> Bubble<CategoryType> {
+        Bubble(
+            id: type, title: shortName(type), size: size, level: level,
+            color: ColorPalette.color(for: type), icon: .category(type)
+        )
+    }
+
+    private func shortName(_ type: CategoryType) -> String {
+        type.displayName.components(separatedBy: " / ").first ?? type.displayName
+    }
+
+    @ViewBuilder
+    private var summaryPanel: some View {
+        let selected = viewModel.totalSelectedSize
+        PanelScaffold {
+            PanelTotal(
+                caption: "Seçili", value: ByteFormatter.format(selected),
+                note: viewModel.diskStats.map {
+                    "Boş alan \(ByteFormatter.format($0.free)) → yaklaşık \(ByteFormatter.format($0.free + selected))"
+                } ?? ""
+            )
+            if let disk = viewModel.diskStats { DiskBar(disk: disk, reclaimable: selected) }
+        } content: {
+            DiskAccessNotice(viewModel: viewModel)
+            DockerNotice(viewModel: viewModel)
+            ForEach(results) { result in
+                PanelLinkRow(
+                    title: result.categoryType.displayName,
+                    detail: result.selectedSize > 0
+                        ? "\(ByteFormatter.format(result.selectedSize)) seçili" : "Seçili değil",
+                    value: ByteFormatter.format(result.totalSize),
+                    color: ColorPalette.color(for: result.categoryType)
+                ) { focus = result.categoryType }
+            }
+        } footer: {
+            cleanButton(size: selected, category: nil)
+        }
+    }
+
+    // MARK: - Odaklanılan kategori
+
+    @ViewBuilder
+    private func categoryPanel(_ result: ScanResult) -> some View {
+        let items = ResultItem.items(for: result, viewModel: viewModel)
+        let safe = items.filter { !$0.needsReview }
+        let review = items.filter(\.needsReview)
+
+        PanelScaffold {
+            PanelTitle(
+                title: result.categoryType.displayName,
+                subtitle: "\(ByteFormatter.format(result.selectedSize)) / \(result.formattedSize) seçili",
+                back: { focus = nil }
+            ) {
+                CategoryBadge(type: result.categoryType, size: 52)
+            }
+        } content: {
+            if result.categoryType == .docker { DockerNotice(viewModel: viewModel) }
+            if !safe.isEmpty {
+                PanelSection(title: "Güvenle temizlenebilir", note: "Gerektiğinde yeniden oluşur veya indirilir.") {
+                    Button(safe.allSatisfy(\.isSelected) ? "Hiçbiri" : "Tümü") {
+                        viewModel.toggleAll(in: result.categoryType)
+                    }
+                }
+                ForEach(safe) { row($0) }
+            }
+            if !review.isEmpty {
+                PanelSection(
+                    title: "Gözden geçir",
+                    note: "Kişisel veri içerebilir veya geri getirilemez. Hiçbiri senin yerine seçilmez."
+                ) {
+                    Text(ByteFormatter.format(review.totalSize)).foregroundStyle(.secondary)
+                }
+                ForEach(review) { row($0) }
+            }
+        } footer: {
+            cleanButton(size: result.selectedSize, category: result.categoryType)
+        }
+    }
+
+    private func row(_ item: ResultItem) -> some View {
+        PanelRow(
+            title: item.title, detail: item.detail, size: item.size, isSelected: item.isSelected,
+            isManual: item.isManual, tooltip: item.path,
+            revealURL: item.path.hasPrefix("/") ? URL(fileURLWithPath: item.path) : nil, toggle: item.toggle
+        )
+    }
+
+    private func cleanButton(size: Int64, category: CategoryType?) -> some View {
+        let scope = category.map { "\(shortName($0)): " } ?? ""
+        return PanelButton(title: size > 0 ? "\(scope)\(ByteFormatter.format(size)) Temizle…" : "Temizlenecekleri Seç") {
+            viewModel.categoryToClean = category
+            viewModel.showCleanConfirm = true
+        }
+        .disabled(size == 0 || viewModel.isBusy)
+    }
+}
+
+/// Basınca hafifçe içeri çöken küre
+struct OrbButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(duration: 0.3), value: configuration.isPressed)
+    }
+}

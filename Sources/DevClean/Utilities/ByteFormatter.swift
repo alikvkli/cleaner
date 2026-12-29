@@ -15,17 +15,4 @@ enum ByteFormatter {
     static func format(_ bytes: Int64) -> String {
         formatter.string(fromByteCount: bytes)
     }
-
-    /// Kısa format (ör. "4.8G")
-    static func formatShort(_ bytes: Int64) -> String {
-        if bytes >= 1_073_741_824 {
-            return String(format: "%.1fG", Double(bytes) / 1_073_741_824)
-        } else if bytes >= 1_048_576 {
-            return String(format: "%.0fM", Double(bytes) / 1_048_576)
-        } else if bytes >= 1024 {
-            return String(format: "%.0fK", Double(bytes) / 1024)
-        } else {
-            return "\(bytes)B"
-        }
-    }
 }

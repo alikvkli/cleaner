@@ -36,3 +36,16 @@ struct CategoryIcon: View {
         .foregroundStyle(color ?? ColorPalette.color(for: type))
     }
 }
+
+// MARK: - Kategori Simgesi (listelerde ve başlıklarda)
+
+struct CategoryBadge: View {
+    let type: CategoryType
+    var size: CGFloat = 28
+
+    var body: some View {
+        CategoryIcon(type: type, size: size * 0.54, color: .white)
+            .frame(width: size, height: size)
+            .background(ColorPalette.color(for: type).gradient, in: Circle())
+    }
+}

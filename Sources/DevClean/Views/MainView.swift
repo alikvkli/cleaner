@@ -1,63 +1,100 @@
 import SwiftUI
 
+// MARK: - Sekmeler
+
+enum AppTab: String, CaseIterable, Identifiable {
+    case clean = "Temizle"
+    case apps = "Uygulamalar"
+    case files = "Dosyalar"
+    case junk = "Artıklar"
+    case history = "Geçmiş"
+
+    var id: String { rawValue }
+}
+
 // MARK: - Ana Görünüm
+// Kenar çubuğu yok: üstte sekmeler, solda tuval, sağda panel.
 
 struct MainView: View {
+    @Binding var tab: AppTab
     @State private var viewModel = DashboardViewModel()
-    @State private var selectedSidebar: SidebarItem = .overview
+    @State private var showStatus = false
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(
-                selected: $selectedSidebar,
-                viewModel: viewModel
-            )
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
-        } detail: {
-            Group {
-                switch selectedSidebar {
-                case .overview:
-                    DashboardView(viewModel: viewModel, selection: $selectedSidebar)
-                case .largeFiles:
-                    LargeFilesView(viewModel: viewModel)
-                case .systemJunk:
-                    SystemJunkView(viewModel: viewModel)
-                case .uninstaller:
-                    UninstallerView(viewModel: viewModel)
-                case .category(let type):
-                    CategoryDetailView(viewModel: viewModel, categoryType: type)
-                case .history:
-                    HistoryView(viewModel: viewModel)
+        Group {
+            switch tab {
+            case .clean: CleanView(viewModel: viewModel)
+            case .apps: AppsView(viewModel: viewModel)
+            case .files: FilesView(viewModel: viewModel)
+            case .junk: JunkView(viewModel: viewModel)
+            case .history: HistoryView(viewModel: viewModel)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { CanvasBackground() }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Bölüm", selection: $tab) {
+                    ForEach(AppTab.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.large)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .sheet(isPresented: $viewModel.showCleanConfirm) {
-                CleanConfirmSheet(viewModel: viewModel)
+            ToolbarItem(placement: .primaryAction) {
+                Button { showStatus.toggle() } label: {
+                    Label("Sistem Durumu", systemImage: "gauge.with.dots.needle.50percent")
+                }
+                .help("Sistem Durumu")
+                .popover(isPresented: $showStatus) { SystemStatusPopover(viewModel: viewModel) }
             }
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: rescan) {
+                    Label("Tara", systemImage: "arrow.clockwise")
+                }
+                .help("Tara (⌘R)")
+                .keyboardShortcut("r")
+                .disabled(!canRescan)
+            }
+        }
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .sheet(isPresented: $viewModel.showCleanConfirm) {
+            CleanConfirmSheet(viewModel: viewModel)
         }
         // Yalnızca silme işlemi arayüzü kilitler; tarama sürerken gezinilebilir
         .disabled(viewModel.showCleaningProgress)
         .overlay {
-            if viewModel.showCleaningProgress {
-                ProgressOverlay(viewModel: viewModel)
-            }
+            if viewModel.showCleaningProgress { ProgressOverlay(viewModel: viewModel) }
         }
         .animation(.easeInOut(duration: 0.25), value: viewModel.showCleaningProgress)
-        // Tarama hangi ekrandan başlatılırsa başlatılsın ilerlemesi Genel Bakış'ta izlenir
-        .onChange(of: viewModel.isScanning) { _, scanning in
-            if scanning { selectedSidebar = .overview }
+        .onAppear {
+            viewModel.refreshDiskStats()
+            viewModel.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
         }
-        .frame(minWidth: 960, minHeight: 640)
+        // Ayarlardan dönünce izin durumu yeniden okunur
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            viewModel.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
+        }
     }
-}
 
-// MARK: - Sidebar Öğeleri
+    private var canRescan: Bool {
+        guard !viewModel.showCleaningProgress else { return false }
+        switch tab {
+        case .clean: return !viewModel.isBusy
+        case .apps: return !viewModel.isScanningApps
+        case .files: return !viewModel.isScanningLargeFiles
+        case .junk: return !viewModel.isScanningJunk
+        case .history: return false
+        }
+    }
 
-enum SidebarItem: Hashable {
-    case overview
-    case largeFiles
-    case uninstaller
-    case systemJunk
-    case category(CategoryType)
-    case history
+    private func rescan() {
+        switch tab {
+        case .clean: viewModel.startScan()
+        case .apps: viewModel.startAppsScan()
+        case .files: viewModel.startLargeFilesScan()
+        case .junk: viewModel.startJunkScan()
+        case .history: break
+        }
+    }
 }

@@ -47,21 +47,19 @@ private struct NoticeCard<Action: View>: View {
     @ViewBuilder let action: Action
 
     var body: some View {
-        GlassCard(tint: .orange) {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundStyle(.orange)
-                    .frame(width: 38, height: 38)
-                    .background(Color.orange.opacity(0.16), in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline.weight(.semibold))
-                    Text(message).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 12)
-                action.panelButton()
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .foregroundStyle(.orange)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(message).font(.caption).foregroundStyle(.secondary)
+                action.panelButton().controlSize(.small)
             }
+            Spacer(minLength: 0)
         }
+        .padding(14)
+        .background(Color.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
