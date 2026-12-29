@@ -4,6 +4,7 @@ import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
     case clean = "Temizle"
+    case projects = "Projeler"
     case apps = "Uygulamalar"
     case files = "Dosyalar"
     case map = "Harita"
@@ -24,6 +25,7 @@ struct MainView: View {
         Group {
             switch viewModel.tab {
             case .clean: CleanView(viewModel: viewModel)
+            case .projects: ProjectsView(viewModel: viewModel)
             case .apps: AppsView(viewModel: viewModel)
             case .files: FilesView(viewModel: viewModel)
             case .map: MapView(viewModel: viewModel)
@@ -83,6 +85,7 @@ struct MainView: View {
         guard !viewModel.showCleaningProgress else { return false }
         switch viewModel.tab {
         case .clean: return !viewModel.isBusy
+        case .projects: return !viewModel.projects.isScanning
         case .apps: return !viewModel.isScanningApps
         case .files: return viewModel.filesMode == .large ? !viewModel.isScanningLargeFiles : !viewModel.duplicates.isScanning
         case .map: return !viewModel.diskMap.isScanning
@@ -94,6 +97,7 @@ struct MainView: View {
     private func rescan() {
         switch viewModel.tab {
         case .clean: viewModel.startScan()
+        case .projects: viewModel.startProjectScan()
         case .apps: viewModel.startAppsScan()
         case .files: if viewModel.filesMode == .large { viewModel.startLargeFilesScan() } else { viewModel.startDuplicateScan() }
         case .map: viewModel.startMapScan()

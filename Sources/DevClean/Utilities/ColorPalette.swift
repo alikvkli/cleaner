@@ -6,6 +6,7 @@ import SwiftUI
 enum ColorPalette {
     static let idle = hex(0x2F6FED)
     static let clean = hex(0x2E9E5B)
+    static let warning = hex(0xD9731A)
 
     static func color(for category: CategoryType) -> Color {
         switch category {

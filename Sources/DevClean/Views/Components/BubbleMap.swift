@@ -16,6 +16,8 @@ struct Bubble<ID: Hashable>: Identifiable {
     let level: Double
     let color: Color
     let icon: Icon
+    /// Seçim oranı yerine söylenecek bilgi
+    var note: String? = nil
 }
 
 struct BubbleMap<ID: Hashable>: View {
@@ -87,8 +89,8 @@ private struct BubbleView<ID: Hashable>: View {
         .opacity(isDimmed ? 0.75 : 1)
         .animation(.snappy(duration: 0.2), value: isHovering)
         .onHover { isHovering = $0 }
-        .help("\(bubble.title): \(ByteFormatter.format(bubble.size)), %\(percent) seçili")
-        .accessibilityLabel("\(bubble.title), \(ByteFormatter.format(bubble.size)), yüzde \(percent) seçili")
+        .help("\(bubble.title): \(ByteFormatter.format(bubble.size)), \(bubble.note ?? "%\(percent) seçili")")
+        .accessibilityLabel("\(bubble.title), \(ByteFormatter.format(bubble.size)), \(bubble.note ?? "yüzde \(percent) seçili")")
         .contextMenu {
             if let toggle {
                 Button(toggleTitle) { toggle(bubble.id) }

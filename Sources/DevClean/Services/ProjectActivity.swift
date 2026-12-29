@@ -11,7 +11,7 @@ struct ProjectActivity {
 
     private static let fm = FileManager.default
     private static let maxFiles = 50_000
-    private static let manifests = [
+    static let manifests = [
         "package.json", "pubspec.yaml", "Cargo.toml", "go.mod", "composer.json", "pyproject.toml", "requirements.txt",
         "Package.swift", "settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts",
         "Gemfile", "ProjectSettings"

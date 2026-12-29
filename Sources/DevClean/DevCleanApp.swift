@@ -53,7 +53,7 @@ struct DevCleanApp: App {
             CommandGroup(after: .toolbar) {
                 Toggle("Menü Çubuğunda Göster", isOn: $menuBar.isShown)
             }
-            // ⌘1–⌘6 ile sekmeler arasında geçiş
+            // ⌘1–⌘8 ile sekmeler arasında geçiş
             CommandMenu("Git") {
                 ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, item in
                     Button(item.rawValue) { delegate.viewModel.tab = item }

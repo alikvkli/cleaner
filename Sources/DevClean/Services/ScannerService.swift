@@ -84,26 +84,14 @@ actor ScannerService {
         }
 
         // 2. Proje bazlı tek geçişli recursive tarama
-        var rules: [PatternMatchRule] = []
-        for category in categories {
-            for pattern in category.scanPatterns {
-                rules.append(PatternMatchRule(
-                    categoryType: category.type,
-                    directoryName: pattern.directoryName,
-                    markerFile: pattern.markerFile,
-                    riskLevel: pattern.riskLevel
-                ))
-            }
-        }
+        let rules = Self.rules(categories)
 
         if !rules.isEmpty {
             progress(.scanningProjects)
             let home = fileManager.homeDirectoryForCurrentUser
             var scannedMap: [CategoryType: [ScannedTarget]] = [:]
             activities = [:]
-            // Genel adlı klasörlerde kaynak kod da olabilir; onlardaki yeni dosya da etkinlik sayılır
-            generatedNames = Set(rules.compactMap { $0.directoryName.split(separator: "/").last.map(String.init) })
-                .subtracting(["bin", "build", "Build", "Builds"])
+            generatedNames = Self.generatedNames(rules)
 
             await scanDirectoryRecursively(
                 home,
@@ -136,6 +124,34 @@ actor ScannerService {
 
         progress(.completed(finalResults))
         return finalResults
+    }
+
+    // MARK: - Tek Proje
+
+    /// Bir projenin güvenle yeniden üretilebilen klasörleri ve son kullanım tarihi
+    func inspect(project root: URL, protection: ProtectionList) async -> (targets: [ScannedTarget], lastUsed: Date?) {
+        let rules = Self.rules(CategoryRegistry.allCategories)
+        activities = [:]
+        generatedNames = Self.generatedNames(rules)
+        var found: [CategoryType: [ScannedTarget]] = [:]
+        await scanDirectoryRecursively(root, depth: 1, rules: rules, protection: protection, scannedMap: &found) { _ in }
+        // İçteki ayrı depolar kendi projelerine aittir; __pycache__ çok sayıda ve küçüktür
+        let targets = found.values.flatMap { $0 }.filter { !$0.needsReview && $0.projectRoot.path == root.path && $0.patternName != "__pycache__" }
+        let activity = activities[root] ?? ProjectActivity.detect(root: root, ignored: generatedNames)
+        return (targets, activity.lastUsed)
+    }
+
+    private static func rules(_ categories: [CleanCategory]) -> [PatternMatchRule] {
+        categories.flatMap { category in
+            category.scanPatterns.map {
+                PatternMatchRule(categoryType: category.type, directoryName: $0.directoryName, markerFile: $0.markerFile, riskLevel: $0.riskLevel)
+            }
+        }
+    }
+
+    /// Genel adlı klasörlerde kaynak kod da olabilir; onlardaki yeni dosya da etkinlik sayılır
+    private static func generatedNames(_ rules: [PatternMatchRule]) -> Set<String> {
+        Set(rules.compactMap { $0.directoryName.split(separator: "/").last.map(String.init) }).subtracting(["bin", "build", "Build", "Builds"])
     }
 
     // MARK: - Tek Geçişli Recursive Tarama

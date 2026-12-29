@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - Dashboard ViewModel
@@ -613,6 +614,43 @@ final class DashboardViewModel {
         )
     }
 
+    /// Taşınacak klasörlerde yalnızca bu Mac'te olan kod varsa döner
+    func unsavedCodeInMapSelection() async -> [GitSafety.Risk] {
+        let folders = diskMap.selection.items.filter { $0.kind == .folder }.map { URL(fileURLWithPath: $0.path) }
+        return await Task.detached { await GitSafety.risks(in: folders) }.value
+    }
+
+    // MARK: - Projeler
+
+    let projects = ProjectsModel()
+
+    func startProjectScan() { projects.start(protection: protection) }
+
+    func sleepProjects(_ list: [DevProject]) {
+        let protection = protection
+        moveToTrash(
+            list.flatMap { p in p.folders.map { TrashItem(path: $0.path, name: "\(p.name)/\($0.name)", size: $0.size) } },
+            historyLabel: "Uyutulan Proje",
+            blockReason: { item in
+                if protection.blocks(item.path) { return "Koruma listesinde" }
+                return CleanPolicy.allowsProject(URL(fileURLWithPath: item.path)) ? nil : "Güvenlik kuralı engelledi"
+            },
+            completion: { self.projects.didMove($0) }
+        )
+    }
+
+    /// Komutları kullanıcının gözü önünde, kendi kabuğunda çalıştırır
+    func wake(_ steps: [WakeStep]) -> Bool {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/DevClean")
+        let file = folder.appendingPathComponent("Uyandir.command")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try WakePlan.script(steps).write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        } catch { return false }
+        return NSWorkspace.shared.open(file)
+    }
+
     // MARK: - Kopya Dosyalar
 
     let duplicates = DuplicatesModel()
@@ -678,10 +716,22 @@ final class DashboardViewModel {
                 )
                 loadHistory()
             }
+            forget(Set(moved.map(\.path)))
             completion(Set(moved.map(\.path)))
             cleanSucceeded = !moved.isEmpty
             appState = .cleaned(size)
             cleanProgressMessage = moved.isEmpty ? "" : "Çöp Kutusu'na taşındı. Yer, çöpü boşaltınca açılır."
+        }
+    }
+
+    /// Başka sekmeden taşınanlar Temizle listesinde kalmasın
+    private func forget(_ paths: Set<String>) {
+        func isMoved(_ url: URL) -> Bool { paths.contains { url.path == $0 || url.path.hasPrefix($0 + "/") } }
+        for i in scanResults.indices {
+            scanResults[i].targets.removeAll { isMoved($0.path) }
+            scanResults[i].scannedTargets.removeAll { isMoved($0.path) }
+            scanResults[i].totalSize = scanResults[i].targets.reduce(0) { $0 + $1.size }
+                + scanResults[i].scannedTargets.reduce(0) { $0 + $1.size }
         }
     }
 

@@ -7,6 +7,8 @@ import AppKit
 struct MapView: View {
     var viewModel: DashboardViewModel
     @State private var confirmTrash = false
+    @State private var isCheckingCode = false
+    @State private var risks: [GitSafety.Risk] = []
 
     private static let maxBubbles = 14
     private static let otherID = "devclean.other"
@@ -41,7 +43,10 @@ struct MapView: View {
         let items = map.selection.items.sorted { $0.size > $1.size }
         let names = items.prefix(5).map { "\($0.name) (\(ByteFormatter.format($0.size)))" }.joined(separator: "\n")
         let rest = items.count > 5 ? "\nve \(items.count - 5) öğe daha" : ""
-        return names + rest + "\n\nYer, Çöp Kutusu'nu boşalttığında açılır. O zamana kadar geri alabilirsin."
+        let code = risks.isEmpty ? "" : "\n\nDikkat, yalnızca bu Mac'te olan kod var:\n"
+            + risks.prefix(4).map { "\($0.root.lastPathComponent): \($0.state.warnings.joined(separator: ", "))" }.joined(separator: "\n")
+            + (risks.count > 4 ? "\nve \(risks.count - 4) proje daha" : "")
+        return names + rest + code + "\n\nYer, Çöp Kutusu'nu boşalttığında açılır. O zamana kadar geri alabilirsin."
     }
 
     // MARK: - Başlangıç ve tarama
@@ -173,8 +178,20 @@ struct MapView: View {
                 Button("Seçimi Bırak") { map.selection = DiskSelection() }
                     .buttonStyle(.borderless)
             }
-            PanelButton(title: "Çöp Kutusu'na Taşı…") { confirmTrash = true }
-                .disabled(selection.items.isEmpty || viewModel.isBusy)
+            PanelButton(title: isCheckingCode ? "Kodun Kontrol Ediliyor…" : "Çöp Kutusu'na Taşı…", action: checkThenConfirm)
+                .disabled(selection.items.isEmpty || viewModel.isBusy || isCheckingCode)
+        }
+    }
+
+    /// Onaydan önce, taşınacak klasörlerde gönderilmemiş kod aranır
+    private func checkThenConfirm() {
+        isCheckingCode = true
+        let checked = map.selection
+        Task {
+            risks = await viewModel.unsavedCodeInMapSelection()
+            isCheckingCode = false
+            // Kontrol sürerken seçim değiştiyse sonuç eskidir
+            if map.selection == checked { confirmTrash = true }
         }
     }
 
