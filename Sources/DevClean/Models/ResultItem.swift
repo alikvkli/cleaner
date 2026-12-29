@@ -33,10 +33,15 @@ extension ResultItem {
     @MainActor
     static func items(for result: ScanResult, viewModel: DashboardViewModel) -> [ResultItem] {
         let type = result.categoryType
+        let growth = viewModel.growth
+        /// "+2,1 GB · " — son dönemde belirgin büyüyen öğeler
+        func grown(_ id: String) -> String {
+            growth?.items[id].map { "+\(ByteFormatter.format($0)) · " } ?? ""
+        }
         let fixed = result.targets.filter { $0.exists && $0.size > 0 }.map { t in
             ResultItem(
                 id: t.id, title: t.name,
-                detail: describe(t.riskLevel, t.description),
+                detail: grown(t.protectionPath) + describe(t.riskLevel, t.description),
                 path: t.path.path, size: t.size, isSelected: t.isSelected,
                 risk: t.riskLevel,
                 protect: [ProtectOption(title: "Bunu Bir Daha Önerme", item: ProtectedItem(path: t.protectionPath, name: t.name))]
@@ -45,8 +50,8 @@ extension ResultItem {
         let scanned = result.scannedTargets.map { s in
             ResultItem(
                 id: s.id, title: s.displayName,
-                detail: s.isTrackedByGit ? "Git'te takip ediliyor; Çöp Kutusu'na taşınır"
-                    : (s.lastUsedDescription ?? "Proje derleme / bağımlılık dizini"),
+                detail: grown(s.path.path) + (s.isTrackedByGit ? "Git'te takip ediliyor; Çöp Kutusu'na taşınır"
+                    : (s.lastUsedDescription ?? "Proje derleme / bağımlılık dizini")),
                 path: s.path.path, size: s.size, isSelected: s.isSelected,
                 risk: s.needsReview ? .high : s.riskLevel,
                 protect: [

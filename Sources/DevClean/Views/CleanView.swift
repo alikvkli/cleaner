@@ -7,6 +7,7 @@ struct CleanView: View {
     var viewModel: DashboardViewModel
     @State private var focus: CategoryType?
     @State private var showsStale = false
+    @State private var showsGrowth = false
     @State private var showsProtected = false
 
     var body: some View {
@@ -22,6 +23,8 @@ struct CleanView: View {
                         categoryPanel(result)
                     } else if showsStale, !viewModel.staleProjects.isEmpty {
                         stalePanel
+                    } else if showsGrowth, let growth = viewModel.growth, !growth.categories.isEmpty {
+                        growthPanel(growth)
                     } else {
                         summaryPanel
                     }
@@ -31,8 +34,8 @@ struct CleanView: View {
             }
         }
         .animation(.snappy(duration: 0.35), value: viewModel.appState)
-        .onChange(of: viewModel.isScanning) { _, _ in focus = nil; showsStale = false }
-        .onChange(of: focus) { _, new in if new != nil { showsStale = false } }
+        .onChange(of: viewModel.isScanning) { _, _ in focus = nil; showsStale = false; showsGrowth = false }
+        .onChange(of: focus) { _, new in if new != nil { showsStale = false; showsGrowth = false } }
         .sheet(isPresented: $showsProtected) { ProtectedItemsSheet(viewModel: viewModel) }
     }
 
@@ -161,6 +164,7 @@ struct CleanView: View {
         } content: {
             DiskAccessNotice(viewModel: viewModel)
             DockerNotice(viewModel: viewModel)
+            growthSuggestion
             staleSuggestion
             ForEach(results) { result in
                 PanelLinkRow(
@@ -192,14 +196,67 @@ struct CleanView: View {
     private var staleSuggestion: some View {
         let projects = viewModel.staleProjects
         if !projects.isEmpty {
-            PanelLinkRow(
+            suggestion(
                 title: "Unutulmuş projeler", detail: "\(projects.count) projeye 6 aydır dokunmadın",
                 value: ByteFormatter.format(projects.reduce(0) { $0 + $1.size }), color: ColorPalette.idle
             ) { showsStale = true }
-            .padding(.vertical, 4)
-            .background(ColorPalette.idle.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(.bottom, 8)
         }
+    }
+
+    /// Kategori listesinin üstündeki vurgulu öneri satırı
+    private func suggestion(title: String, detail: String, value: String, color: Color, action: @escaping () -> Void) -> some View {
+        PanelLinkRow(title: title, detail: detail, value: value, color: color, action: action)
+            .padding(.vertical, 4)
+            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.bottom, 8)
+    }
+
+    // MARK: - Ne büyüdü?
+
+    @ViewBuilder
+    private var growthSuggestion: some View {
+        if let growth = viewModel.growth, let first = growth.categories.first {
+            suggestion(
+                title: "Ne büyüdü?",
+                detail: "\(growth.period) en çok \(shortName(first.type))",
+                value: "+\(ByteFormatter.format(growth.total))", color: .orange
+            ) { showsGrowth = true }
+        }
+    }
+
+    private func growthPanel(_ growth: GrowthReport) -> some View {
+        PanelScaffold {
+            PanelTitle(
+                title: "Ne büyüdü?",
+                subtitle: "\(growth.period) +\(ByteFormatter.format(growth.total))",
+                back: { showsGrowth = false }
+            ) {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 32, weight: .medium))
+                    .foregroundStyle(.orange)
+            }
+        } content: {
+            ForEach(growth.categories) { row in
+                PanelLinkRow(
+                    title: row.type.displayName, detail: topItem(in: row.type, growth),
+                    value: "+\(ByteFormatter.format(row.growth))", color: ColorPalette.color(for: row.type)
+                ) { focus = row.type }
+            }
+            Text("Bu dönemdeki en düşük boyuta göre. Büyüyen öğeleri görmek için bir kategori seç.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(10)
+        } footer: {
+            PanelButton(title: "Özete Dön", prominent: false) { showsGrowth = false }
+        }
+    }
+
+    /// "Volume: db +5 GB"
+    private func topItem(in type: CategoryType, _ growth: GrowthReport) -> String {
+        guard let result = viewModel.result(for: type) else { return "" }
+        let named = result.targets.map { ($0.protectionPath, $0.name) } + result.scannedTargets.map { ($0.path.path, $0.displayName) }
+        let top = named.compactMap { id, name in growth.items[id].map { (name, $0) } }.max { $0.1 < $1.1 }
+        return top.map { "\($0.0) +\(ByteFormatter.format($0.1))" } ?? "Birçok küçük öğe"
     }
 
     @ViewBuilder

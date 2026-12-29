@@ -179,7 +179,7 @@ final class DashboardViewModel {
             guard !Task.isCancelled, id == self.scanID else { return }
             self.dockerStatus = docker
             self.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
-            self.scanResults = results
+            self.adopt(results)
             self.scanTask = nil
             // Tarama sürerken başka sekmede silme başladıysa onun ekranı bozulmasın
             if self.isScanning { self.appState = .scanned }
@@ -196,12 +196,53 @@ final class DashboardViewModel {
         // Bu arada kullanıcı kendisi tarama başlattıysa onunki geçerlidir
         if appState == .idle, scanResults.isEmpty, !results.isEmpty {
             dockerStatus = docker
-            // Tarama sırasında korunan öğeler eski listeyle gelmiş olabilir
-            scanResults = results
-            applyProtection()
+            hasFullDiskAccess = true
+            adopt(results)
             appState = .scanned
         }
         return CleanPlan(results: results).safeSize
+    }
+
+    private func adopt(_ results: [ScanResult]) {
+        scanResults = results
+        // Tarama sırasında korunan öğeler eski listeyle gelmiş olabilir
+        applyProtection()
+
+        // Araç yanıt vermediyse boyut 0 değil bilinmiyordur
+        unmeasured = []
+        if dockerStatus != .running || (result(for: .docker)?.totalSize ?? 0) == 0 { unmeasured.insert(.docker) }
+        let hasSimulator = result(for: .macos)?.targets.contains { if case .simctlDevice = $0.action { return true } else { return false } } ?? false
+        let devices = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Developer/CoreSimulator/Devices")
+        if !hasSimulator, FileSizeService.exists(at: devices) { unmeasured.insert(.macos) }
+
+        sizeHistory = GrowthStore.load()
+        recordSizes()
+    }
+
+    // MARK: - Ne Büyüdü?
+
+    private(set) var growth: GrowthReport?
+    private var sizeHistory: [SizeSnapshot] = []
+    private var unmeasured: Set<CategoryType> = []
+
+    /// Taramadan ve temizlikten sonra boyutları kaydeder. Tarih taramanındır: temizlik günler sonra yapılmış olabilir.
+    private func recordSizes() {
+        guard let snapshot = currentSnapshot else { return }
+        sizeHistory = GrowthStore.adding(snapshot, to: sizeHistory)
+        GrowthStore.save(sizeHistory)
+        refreshGrowth()
+    }
+
+    private func refreshGrowth() {
+        growth = currentSnapshot.flatMap {
+            GrowthReport(current: $0, history: sizeHistory, dockerRunning: dockerStatus == .running)
+        }
+    }
+
+    private var currentSnapshot: SizeSnapshot? {
+        guard let date = scanResults.map(\.scanDate).max() else { return nil }
+        return SizeSnapshot(results: scanResults, date: date, hasFullDiskAccess: hasFullDiskAccess,
+                            dockerRunning: dockerStatus == .running, unmeasured: unmeasured, protection: protection)
     }
 
     func cancelScan() {
@@ -305,6 +346,7 @@ final class DashboardViewModel {
 
             // Silinenler listeden çıkarılır; tüm diski baştan taramaya gerek yok
             self.applyCleanReport(report, attempted: attempted)
+            self.recordSizes()
             self.refreshPerformanceStats()
 
             // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
@@ -385,6 +427,7 @@ final class DashboardViewModel {
         protection.add(item)
         protection.save()
         applyProtection()
+        refreshGrowth()
     }
 
     private func applyProtection() {

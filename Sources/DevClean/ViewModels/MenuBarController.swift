@@ -73,6 +73,9 @@ final class MenuBarController: NSObject {
         content.body = safe > 0
             ? "\(ByteFormatter.format(safe)) güvenle açılabilir. Bakmak için tıkla."
             : "Yer açabileceğin yerlere bakmak için tıkla."
+        if let growth = viewModel.growth, let top = growth.categories.first {
+            content.body += " \(growth.period) en çok büyüyen: \(top.type.displayName) (+\(ByteFormatter.format(top.growth)))."
+        }
         do {
             try await UNUserNotificationCenter.current().add(
                 UNNotificationRequest(identifier: "devclean.lowDisk", content: content, trigger: nil))
