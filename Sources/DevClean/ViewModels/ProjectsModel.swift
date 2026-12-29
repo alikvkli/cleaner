@@ -101,6 +101,14 @@ final class ProjectsModel {
         }
     }
 
+    /// Başka sekmeden silinenler; proje uyutulmuş sayılmaz
+    func forget(_ paths: Set<String>) {
+        for i in projects.indices {
+            projects[i].folders.removeAll { folder in paths.contains { folder.path == $0 || folder.path.hasPrefix($0 + "/") } }
+        }
+        projects.removeAll { p in paths.contains { p.root.path == $0 || p.root.path.hasPrefix($0 + "/") } }
+    }
+
     /// Terminal'de kurulum bitmiş olabilir; uygulamaya dönünce bakılır
     func refreshSleep() {
         for i in projects.indices where projects[i].sleep?.isAsleep() == false { projects[i].sleep = nil }

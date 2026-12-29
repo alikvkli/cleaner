@@ -137,7 +137,7 @@ actor ScannerService {
         await scanDirectoryRecursively(root, depth: 1, rules: rules, protection: protection, scannedMap: &found) { _ in }
         // İçteki ayrı depolar kendi projelerine aittir; __pycache__ çok sayıda ve küçüktür
         let targets = found.values.flatMap { $0 }.filter { !$0.needsReview && $0.projectRoot.path == root.path && $0.patternName != "__pycache__" }
-        let activity = activities[root] ?? ProjectActivity.detect(root: root, ignored: generatedNames)
+        let activity = activities[root.path] ?? ProjectActivity.detect(root: root, ignored: generatedNames)
         return (targets, activity.lastUsed)
     }
 
@@ -257,14 +257,14 @@ actor ScannerService {
     // MARK: - Yardımcılar
 
     /// Aynı projenin birden çok klasörü olabilir; etkinlik proje başına bir kez hesaplanır
-    private var activities: [URL: ProjectActivity] = [:]
+    private var activities: [String: ProjectActivity] = [:]
     private var generatedNames: Set<String> = []
 
     private func activity(for folder: URL) -> ProjectActivity {
         let root = ProjectActivity.root(for: folder, home: fileManager.homeDirectoryForCurrentUser)
-        if let known = activities[root] { return known }
+        if let known = activities[root.path] { return known }
         let found = ProjectActivity.detect(root: root, ignored: generatedNames)
-        activities[root] = found
+        activities[root.path] = found
         return found
     }
 

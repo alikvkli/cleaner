@@ -22,9 +22,12 @@ struct PortProcess: Identifiable, Equatable, Sendable {
 
     /// Uygulamalar ve sistem süreçleri kendi yerlerinden kapatılır
     var isDevServer: Bool {
-        !executable.isEmpty && !executable.contains(".app/Contents/")
-            && !["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"].contains { executable.hasPrefix($0) }
-            && pid != ProcessInfo.processInfo.processIdentifier
+        guard !executable.isEmpty, pid != ProcessInfo.processInfo.processIdentifier else { return false }
+        // macOS'ta python komutu, framework içindeki Python.app'ten çalışır; uygulama değildir
+        if ["/Python.framework/", "/Python3.framework/"].contains(where: executable.contains) { return true }
+        if executable.hasPrefix("/Library/Java/") { return true }
+        return !executable.contains(".app/Contents/")
+            && !["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/"].contains { executable.hasPrefix($0) }
     }
 
     var uptimeDescription: String { Self.describe(uptime) }
@@ -42,9 +45,8 @@ struct PortProcess: Identifiable, Equatable, Sendable {
 
 enum PortService {
     static func list() async -> [PortProcess]? {
-        // Dinleyen süreç yoksa lsof 1 ile çıkar; bu hata değildir
         guard let result = try? await ShellService.run("lsof", arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-FpcPn"], timeout: 30),
-              result.exitCode == 0 || (result.output.isEmpty && result.error.isEmpty) else { return nil }
+              isUsable(output: result.output, error: result.error, exitCode: result.exitCode) else { return nil }
         var found = parsePorts(result.output)
         guard !found.isEmpty else { return [] }
         let pids = found.map { String($0.pid) }.joined(separator: ",")
@@ -81,6 +83,11 @@ enum PortService {
     }
 
     // MARK: Ayrıştırma
+
+    /// lsof, dinleyen süreç yoksa veya okuyamadığı tek bir yer varsa da 1 ile çıkar; bunlar hata değildir
+    static func isUsable(output: String, error: String, exitCode: Int32) -> Bool {
+        exitCode == 0 || !output.isEmpty || error.isEmpty
+    }
 
     static func parsePorts(_ text: String) -> [PortProcess] {
         var result: [PortProcess] = []

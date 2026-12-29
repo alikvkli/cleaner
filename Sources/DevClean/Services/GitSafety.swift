@@ -80,6 +80,11 @@ enum GitSafety {
 
     // MARK: Silmeden önce
 
+    static func isToolFolder(_ path: String, home: String) -> Bool {
+        guard path.hasPrefix(home + "/"), let first = path.dropFirst(home.count + 1).split(separator: "/").first else { return false }
+        return first == "Library" || first.hasPrefix(".")
+    }
+
     struct Risk: Identifiable, Equatable, Sendable {
         let root: URL
         let state: GitState
@@ -87,11 +92,13 @@ enum GitSafety {
     }
 
     /// Verilen klasörlerin içinde, silinirse kaybolacak kod var mı?
-    static func risks(in folders: [URL]) async -> [Risk] {
+    static func risks(in folders: [URL], home: String = FileManager.default.homeDirectoryForCurrentUser.path) async -> [Risk] {
         var result: [Risk] = []
         for root in folders.flatMap({ ProjectFinder.roots(in: $0, includingSelf: true) }) {
             if Task.isCancelled { return result }
             let state = await check(root)
+            // Araçların klasörlerinde (ör. ~/.vscode eklentileri) proje dosyası olması kullanıcının kodu demek değildir
+            if state == .notRepository, isToolFolder(root.path, home: home) { continue }
             if !state.isPushed { result.append(Risk(root: root, state: state)) }
         }
         return result

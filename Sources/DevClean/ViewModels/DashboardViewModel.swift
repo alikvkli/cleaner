@@ -366,6 +366,10 @@ final class DashboardViewModel {
             result.targets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
                 + result.scannedTargets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
         }
+        // Klasörün içi boşaltılmış olabilir; haritadaki boyutu bilinmediği için yalnızca silinen proje klasörleri düşülür
+        let projectFolders = Set(scanResults.flatMap(\.scannedTargets).filter { report.cleanedIDs.contains($0.id) }.map(\.path.path))
+        projects.forget(projectFolders)
+        diskMap.remove(projectFolders)
         func isUnderRemoved(_ url: URL) -> Bool {
             removedPaths.contains { $0.count > 1 && url.path.hasPrefix($0 + "/") }
         }
@@ -721,16 +725,19 @@ final class DashboardViewModel {
                 )
                 loadHistory()
             }
-            forget(Set(moved.map(\.path)))
+            // Önce sekmenin kendisi: uyku kaydı, klasörler listeden düşmeden tutulur
             completion(Set(moved.map(\.path)))
+            forget(Set(moved.map(\.path)))
             cleanSucceeded = !moved.isEmpty
             appState = .cleaned(size)
             cleanProgressMessage = moved.isEmpty ? "" : "Çöp Kutusu'na taşındı. Yer, çöpü boşaltınca açılır."
         }
     }
 
-    /// Başka sekmeden taşınanlar Temizle listesinde kalmasın
+    /// Taşınanlar diğer sekmelerin listesinde kalmasın
     private func forget(_ paths: Set<String>) {
+        projects.forget(paths)
+        diskMap.remove(paths)
         func isMoved(_ url: URL) -> Bool { paths.contains { url.path == $0 || url.path.hasPrefix($0 + "/") } }
         for i in scanResults.indices {
             scanResults[i].targets.removeAll { isMoved($0.path) }
