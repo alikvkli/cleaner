@@ -12,7 +12,8 @@ final class DashboardViewModel {
     var selectedCategory: CategoryType? = nil
     var showCleanConfirm = false
     var showCleaningProgress = false
-    var categoryToClean: CategoryType? = nil
+    var cleanScope: CleanScope = .everything
+    private(set) var protection = ProtectionList.load()
     var historyRecords: [CleanHistoryItem] = []
 
     // MARK: - Sistem Performans State
@@ -243,12 +244,7 @@ final class DashboardViewModel {
         cleanedSize = 0
 
         // Hangi hedeflerin temizleneceğini filtrele
-        var targetsToClean: [ScanResult]
-        if let categoryToClean {
-            targetsToClean = scanResults.filter { $0.categoryType == categoryToClean }
-        } else {
-            targetsToClean = scanResults
-        }
+        var targetsToClean = cleanScope.apply(to: scanResults)
         for r in targetsToClean.indices {
             for i in targetsToClean[r].targets.indices where skipping.contains(targetsToClean[r].targets[i].id) {
                 targetsToClean[r].targets[i].isSelected = false
@@ -258,6 +254,9 @@ final class DashboardViewModel {
             }
         }
         let plan = targetsToClean
+        let attempted = Set(plan.flatMap { r in
+            r.targets.filter(\.isSelected).map(\.id) + r.scannedTargets.filter(\.isSelected).map(\.id)
+        })
 
         Task {
             let report = await cleaner.clean(results: plan) { progress in
@@ -284,11 +283,11 @@ final class DashboardViewModel {
             }
 
             // Silinenler listeden çıkarılır; tüm diski baştan taramaya gerek yok
-            self.applyCleanReport(report, attempted: Set(plan.map(\.categoryType)), skipped: skipping)
+            self.applyCleanReport(report, attempted: attempted)
             self.refreshPerformanceStats()
 
             // Sonraki "Tümünü temizle" yalnızca bu kategoriyle sınırlı kalmasın
-            self.categoryToClean = nil
+            self.cleanScope = .everything
 
             // Özet, kullanıcı "Bitti"ye basana kadar açık kalır (dismissCleanReport)
         }
@@ -297,7 +296,7 @@ final class DashboardViewModel {
     /// Temizlik sonucunu mevcut tarama sonuçlarına uygular:
     /// silinenler (ve silinen klasörlerin altında kalan satırlar) çıkarılır,
     /// kısmen silinenlerin boyutu düşülür, başarısız olanların seçimi kaldırılır.
-    private func applyCleanReport(_ report: CleanReport, attempted: Set<CategoryType>, skipped: Set<UUID>) {
+    private func applyCleanReport(_ report: CleanReport, attempted: Set<UUID>) {
         let removedPaths: [String] = scanResults.flatMap { result in
             result.targets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
                 + result.scannedTargets.filter { report.cleanedIDs.contains($0.id) }.map(\.path.path)
@@ -316,13 +315,13 @@ final class DashboardViewModel {
                     result.targets[j].size = max(0, result.targets[j].size - freed)
                 }
                 // Silinemeyenler tekrar denenmesin diye seçimden çıkar
-                if attempted.contains(result.categoryType), !skipped.contains(result.targets[j].id) { result.targets[j].isSelected = false }
+                if attempted.contains(result.targets[j].id) { result.targets[j].isSelected = false }
             }
             for j in result.scannedTargets.indices {
                 if let freed = report.partialFreed[result.scannedTargets[j].id] {
                     result.scannedTargets[j].size = max(0, result.scannedTargets[j].size - freed)
                 }
-                if attempted.contains(result.categoryType), !skipped.contains(result.scannedTargets[j].id) { result.scannedTargets[j].isSelected = false }
+                if attempted.contains(result.scannedTargets[j].id) { result.scannedTargets[j].isSelected = false }
             }
 
             result.totalSize = result.targets.reduce(0) { $0 + $1.size }
@@ -356,6 +355,38 @@ final class DashboardViewModel {
 
         case .completed:
             break // Özet mesajı startClean() yazar
+        }
+    }
+
+    // MARK: - Koruma Listesi
+
+    func protect(_ item: ProtectedItem) {
+        protection.add(item)
+        protection.save()
+        for i in scanResults.indices {
+            scanResults[i].targets.removeAll { protection.blocks($0) }
+            scanResults[i].scannedTargets.removeAll { protection.blocks($0) }
+            scanResults[i].totalSize = scanResults[i].targets.reduce(0) { $0 + $1.size }
+                + scanResults[i].scannedTargets.reduce(0) { $0 + $1.size }
+        }
+    }
+
+    /// Öğe sonraki taramada yeniden listelenir
+    func unprotect(_ item: ProtectedItem) {
+        protection.remove(item)
+        protection.save()
+    }
+
+    // MARK: - Unutulmuş Projeler
+
+    var staleProjects: [StaleProject] { StaleProject.all(in: scanResults) }
+
+    func setSelected(_ selected: Bool, for projects: [StaleProject]) {
+        let ids = Set(projects.flatMap { $0.targets.map(\.id) })
+        for i in scanResults.indices {
+            for j in scanResults[i].scannedTargets.indices where ids.contains(scanResults[i].scannedTargets[j].id) {
+                scanResults[i].scannedTargets[j].isSelected = selected
+            }
         }
     }
 

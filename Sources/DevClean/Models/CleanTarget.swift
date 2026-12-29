@@ -63,17 +63,17 @@ struct ScannedTarget: Identifiable, Hashable {
     var isSelected: Bool = true   // Kullanıcı tarafından seçili mi
     var isTrackedByGit = false    // Çöp Kutusu'na taşınır, toplu seçime girmez
     var riskLevel: RiskLevel = .low
-    var lastUsed: Date? = nil     // Projedeki son etkinlik (git/lock/manifest dosyalarından)
+    var projectRoot: URL          // Deponun / projenin kök klasörü
+    var lastUsed: Date? = nil     // Projedeki son etkinlik; belirlenemediyse nil
 
     /// Yalnızca elle seçilebilir: Git'te kayıtlı veya yeniden üretilemeyebilecek klasör (ör. Unity Builds)
     var needsReview: Bool { isTrackedByGit || riskLevel == .high }
 
-    static let staleAfter: TimeInterval = 90 * 24 * 3600
-
-    /// Uzun süredir dokunulmamış proje mi? (bilinmiyorsa eski sayılır)
-    var isStale: Bool {
-        guard let lastUsed else { return true }
-        return Date().timeIntervalSince(lastUsed) >= Self.staleAfter
+    /// Altı aydır dokunulmamış projenin yeniden üretilebilir klasörü mü? Tarihi bilinmeyen proje eski sayılmaz.
+    var isStaleLeftover: Bool {
+        guard !needsReview, let lastUsed,
+              let limit = Calendar.current.date(byAdding: .month, value: -6, to: Date()) else { return false }
+        return lastUsed < limit
     }
 
     /// "8 ay önce kullanıldı"

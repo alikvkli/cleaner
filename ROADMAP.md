@@ -31,7 +31,7 @@ Karşılaştırma: CleanMyMac, DevCleaner for Xcode, Pearcleaner/AppCleaner, Dai
 ### P1 — Geliştirici odaklı değer (orta efor)
 4. **Daha fazla ekosistem**: Rust (`target/`, `~/.cargo/registry`), Go (`~/go/pkg/mod`), .NET (`bin/obj`), Swift PM (`.build`), CocoaPods `Pods/`, Unity/Unreal, Conda, Bun/Deno.
 5. **Xcode derin temizlik**: kullanılamayan simülatörler (`xcrun simctl delete unavailable`), eski DeviceSupport sürümleri, SwiftPM cache.
-6. **Proje yaşı filtresi**: "90+ gündür dokunulmamış projelerin node_modules'ü" — en güvenli ve en büyük kazanç.
+6. ✅ **Proje yaşı**: 6 aydır dokunulmamış projeler ayrı önerilir; ✅ **koruma listesi**: sağ tıkla bir daha önerilmez.
 7. **Ayarlar ekranı**: tarama kökleri (~/Developer, ~/Projects), minimum boyut, dil.
 
 ### P2 — Ürün cilası (orta/büyük efor)

@@ -29,10 +29,7 @@ struct CleanConfirmSheet: View {
         .frame(width: 480)
     }
 
-    private var scope: [ScanResult] {
-        guard let type = viewModel.categoryToClean else { return viewModel.categoriesWithContent }
-        return viewModel.categoriesWithContent.filter { $0.categoryType == type }
-    }
+    private var scope: [ScanResult] { viewModel.cleanScope.apply(to: viewModel.categoriesWithContent) }
 
     // MARK: - Başlık: sıvı, silinecek kısmı gösterir
 

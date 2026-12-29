@@ -25,7 +25,7 @@ actor ScannerService {
     }
 
     /// Tüm kategorileri tara
-    func scanAll(categories: [CleanCategory], progress: @escaping (ScanProgress) -> Void) async -> [ScanResult] {
+    func scanAll(categories: [CleanCategory], protection: ProtectionList = .load(), progress: @escaping (ScanProgress) -> Void) async -> [ScanResult] {
         progress(.started)
         var resultsMap: [CategoryType: ScanResult] = [:]
 
@@ -38,7 +38,7 @@ actor ScannerService {
             var targets: [CleanTarget] = []
             var totalSize: Int64 = 0
 
-            for var target in category.fixedTargets {
+            for var target in category.fixedTargets where !protection.blocks(target) {
                 target.exists = FileSizeService.exists(at: target.path) && !FileSizeService.isSymlink(target.path)
                 if target.exists {
                     target.size = await FileSizeService.directorySize(at: target.path)
@@ -51,7 +51,7 @@ actor ScannerService {
                 }
             }
 
-            for target in await DeepScanService.targets(for: category.type) {
+            for target in await DeepScanService.targets(for: category.type) where !protection.blocks(target) {
                 totalSize += target.size
                 targets.append(target)
                 progress(.foundTarget(target))
@@ -61,7 +61,7 @@ actor ScannerService {
             if category.type == .userData {
                 let all = resultsMap.values.flatMap(\.targets) + targets
                 let running = await DockerService.status() == .running
-                for target in await UserChoiceScan.targets(covered: all, dockerRunning: running) {
+                for target in await UserChoiceScan.targets(covered: all, dockerRunning: running) where !protection.blocks(target) {
                     if target.categoryType == category.type || resultsMap[target.categoryType] == nil {
                         totalSize += target.size
                         targets.append(target)
@@ -100,11 +100,16 @@ actor ScannerService {
             progress(.scanningProjects)
             let home = fileManager.homeDirectoryForCurrentUser
             var scannedMap: [CategoryType: [ScannedTarget]] = [:]
+            activities = [:]
+            // Genel adlı klasörlerde kaynak kod da olabilir; onlardaki yeni dosya da etkinlik sayılır
+            generatedNames = Set(rules.compactMap { $0.directoryName.split(separator: "/").last.map(String.init) })
+                .subtracting(["bin", "build", "Build", "Builds"])
 
             await scanDirectoryRecursively(
                 home,
                 depth: 0,
                 rules: rules,
+                protection: protection,
                 scannedMap: &scannedMap,
                 progress: progress
             )
@@ -139,6 +144,7 @@ actor ScannerService {
         _ url: URL,
         depth: Int,
         rules: [PatternMatchRule],
+        protection: ProtectionList,
         scannedMap: inout [CategoryType: [ScannedTarget]],
         progress: (ScanProgress) -> Void
     ) async {
@@ -181,10 +187,11 @@ actor ScannerService {
 
             // Eşleşme bulunduysa boyutu hesapla ve listeye ekle
             if let rule = matchedRule {
+                if protection.blocks(item.path) { continue }
                 let size = await FileSizeService.directorySize(at: item)
                 if size > 0 {
                     let parentName = parentURL.lastPathComponent
-                    let lastUsed = detectProjectLastUsedDate(at: parentURL)
+                    let activity = activity(for: parentURL)
                     // Git'teki bir dizin kaynak kod olabilir: listelenir ama seçili gelmez
                     let tracked = name == "__pycache__" ? false : await isTrackedByGit(item)
                     let scanned = ScannedTarget(
@@ -195,7 +202,8 @@ actor ScannerService {
                         isSelected: !tracked && rule.riskLevel != .high, // yüksek riskli çıktılar elle seçilir
                         isTrackedByGit: tracked,
                         riskLevel: rule.riskLevel,
-                        lastUsed: lastUsed
+                        projectRoot: activity.root,
+                        lastUsed: activity.lastUsed
                     )
 
                     var list = scannedMap[rule.categoryType] ?? []
@@ -220,6 +228,7 @@ actor ScannerService {
                 item,
                 depth: depth + 1,
                 rules: rules,
+                protection: protection,
                 scannedMap: &scannedMap,
                 progress: progress
             )
@@ -227,6 +236,18 @@ actor ScannerService {
     }
 
     // MARK: - Yardımcılar
+
+    /// Aynı projenin birden çok klasörü olabilir; etkinlik proje başına bir kez hesaplanır
+    private var activities: [URL: ProjectActivity] = [:]
+    private var generatedNames: Set<String> = []
+
+    private func activity(for folder: URL) -> ProjectActivity {
+        let root = ProjectActivity.root(for: folder, home: fileManager.homeDirectoryForCurrentUser)
+        if let known = activities[root] { return known }
+        let found = ProjectActivity.detect(root: root, ignored: generatedNames)
+        activities[root] = found
+        return found
+    }
 
     private let packageExtensions: Set<String> = ["app", "photoslibrary", "photolibrary", "framework", "xcarchive", "bundle"]
 
@@ -256,32 +277,5 @@ actor ScannerService {
         // git yanıt veremezse güvenli tarafta kal
         guard let result, result.exitCode == 0 else { return true }
         return !result.output.isEmpty
-    }
-
-    /// Projedeki son geliştirici etkinliğini tespit et (Git, lock dosyaları, manifest dosyaları)
-    private func detectProjectLastUsedDate(at projectURL: URL) -> Date? {
-        let gitLog = projectURL.appendingPathComponent(".git/logs/HEAD")
-        if let gitDate = (try? gitLog.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-            return gitDate
-        }
-        let gitIndex = projectURL.appendingPathComponent(".git/index")
-        if let indexDate = (try? gitIndex.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-            return indexDate
-        }
-
-        let keyFiles = [
-            "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb",
-            "Cargo.lock", "pubspec.lock", "Podfile.lock", "Gemfile.lock",
-            "composer.lock", "go.sum", "build.gradle", "Package.swift",
-            "Packages/packages-lock.json", "ProjectSettings/ProjectVersion.txt"
-        ]
-        for file in keyFiles {
-            let fileURL = projectURL.appendingPathComponent(file)
-            if let date = (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                return date
-            }
-        }
-
-        return (try? projectURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 }

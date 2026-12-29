@@ -6,6 +6,8 @@ import SwiftUI
 struct CleanView: View {
     var viewModel: DashboardViewModel
     @State private var focus: CategoryType?
+    @State private var showsStale = false
+    @State private var showsProtected = false
 
     var body: some View {
         Group {
@@ -18,6 +20,8 @@ struct CleanView: View {
                 } panel: {
                     if let focus, let result = viewModel.result(for: focus), result.hasContent {
                         categoryPanel(result)
+                    } else if showsStale, !viewModel.staleProjects.isEmpty {
+                        stalePanel
                     } else {
                         summaryPanel
                     }
@@ -27,7 +31,9 @@ struct CleanView: View {
             }
         }
         .animation(.snappy(duration: 0.35), value: viewModel.appState)
-        .onChange(of: viewModel.isScanning) { _, _ in focus = nil }
+        .onChange(of: viewModel.isScanning) { _, _ in focus = nil; showsStale = false }
+        .onChange(of: focus) { _, new in if new != nil { showsStale = false } }
+        .sheet(isPresented: $showsProtected) { ProtectedItemsSheet(viewModel: viewModel) }
     }
 
     // MARK: - Başlangıç: kürenin kendisi düğmedir
@@ -69,6 +75,7 @@ struct CleanView: View {
                     DockerNotice(viewModel: viewModel)
                 }
                 .frame(width: 440)
+                protectedLink
             }
             .padding(.vertical, 40)
             .frame(maxWidth: .infinity, minHeight: geo.size.height)
@@ -154,6 +161,7 @@ struct CleanView: View {
         } content: {
             DiskAccessNotice(viewModel: viewModel)
             DockerNotice(viewModel: viewModel)
+            staleSuggestion
             ForEach(results) { result in
                 PanelLinkRow(
                     title: result.categoryType.displayName,
@@ -163,8 +171,69 @@ struct CleanView: View {
                     color: ColorPalette.color(for: result.categoryType)
                 ) { focus = result.categoryType }
             }
+            protectedLink.padding(10)
         } footer: {
-            cleanButton(size: selected, category: nil)
+            cleanButton(size: selected, scope: .everything)
+        }
+    }
+
+    @ViewBuilder
+    private var protectedLink: some View {
+        let count = viewModel.protection.items.count
+        if count > 0 {
+            Button { showsProtected = true } label: { Label("\(count) korunan öğe", systemImage: "lock.fill") }
+                .buttonStyle(.borderless)
+        }
+    }
+
+    // MARK: - Unutulmuş projeler
+
+    @ViewBuilder
+    private var staleSuggestion: some View {
+        let projects = viewModel.staleProjects
+        if !projects.isEmpty {
+            PanelLinkRow(
+                title: "Unutulmuş projeler", detail: "\(projects.count) projeye 6 aydır dokunmadın",
+                value: ByteFormatter.format(projects.reduce(0) { $0 + $1.size }), color: ColorPalette.idle
+            ) { showsStale = true }
+            .padding(.vertical, 4)
+            .background(ColorPalette.idle.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.bottom, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var stalePanel: some View {
+        let projects = viewModel.staleProjects
+        let all = projects.reduce(0) { $0 + $1.size }
+        let selected = projects.flatMap(\.targets).filter(\.isSelected).reduce(0) { $0 + $1.size }
+        let allSelected = projects.allSatisfy(\.isSelected)
+        PanelScaffold {
+            PanelTitle(
+                title: "Unutulmuş projeler",
+                subtitle: "\(ByteFormatter.format(selected)) / \(ByteFormatter.format(all)) seçili",
+                back: { showsStale = false }
+            ) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 34, weight: .medium))
+                    .foregroundStyle(ColorPalette.idle)
+            }
+        } content: {
+            PanelSection(
+                title: "\(projects.count) proje",
+                note: "Kaynak kodun yerinde kalır; yalnızca yeniden oluşturulabilen klasörler silinir."
+            ) {
+                Button(allSelected ? "Hiçbiri" : "Tümü") { viewModel.setSelected(!allSelected, for: projects) }
+            }
+            ForEach(projects) { project in
+                PanelRow(
+                    title: project.name, detail: project.detail, size: project.size, isSelected: project.isSelected,
+                    tooltip: project.root.path, revealURL: project.root,
+                    protect: [.project(project.root)], onProtect: { viewModel.protect($0) }
+                ) { viewModel.setSelected(!project.isSelected, for: [project]) }
+            }
+        } footer: {
+            cleanButton(size: selected, scope: .staleProjects)
         }
     }
 
@@ -203,8 +272,12 @@ struct CleanView: View {
                 }
                 ForEach(review) { row($0) }
             }
+            Text("Bir öğeyi hiç görmek istemiyorsan sağ tıklayıp koru.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(10)
         } footer: {
-            cleanButton(size: result.selectedSize, category: result.categoryType)
+            cleanButton(size: result.selectedSize, scope: .category(result.categoryType))
         }
     }
 
@@ -212,14 +285,16 @@ struct CleanView: View {
         PanelRow(
             title: item.title, detail: item.detail, size: item.size, isSelected: item.isSelected,
             tooltip: item.path,
-            revealURL: item.path.hasPrefix("/") ? URL(fileURLWithPath: item.path) : nil, toggle: item.toggle
+            revealURL: item.path.hasPrefix("/") ? URL(fileURLWithPath: item.path) : nil,
+            protect: item.protect, onProtect: { viewModel.protect($0) }, toggle: item.toggle
         )
     }
 
-    private func cleanButton(size: Int64, category: CategoryType?) -> some View {
-        let scope = category.map { "\(shortName($0)): " } ?? ""
-        return PanelButton(title: size > 0 ? "\(scope)\(ByteFormatter.format(size)) Temizle…" : "Temizlenecekleri Seç") {
-            viewModel.categoryToClean = category
+    private func cleanButton(size: Int64, scope: CleanScope) -> some View {
+        var prefix = ""
+        if case .category(let type) = scope { prefix = "\(shortName(type)): " }
+        return PanelButton(title: size > 0 ? "\(prefix)\(ByteFormatter.format(size)) Temizle…" : "Temizlenecekleri Seç") {
+            viewModel.cleanScope = scope
             viewModel.showCleanConfirm = true
         }
         .disabled(size == 0 || viewModel.isBusy)

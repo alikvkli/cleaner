@@ -132,6 +132,8 @@ struct PanelRow: View {
     var truncation: Text.TruncationMode = .tail
     var tooltip = ""
     var revealURL: URL? = nil
+    var protect: [ProtectOption] = []
+    var onProtect: (ProtectedItem) -> Void = { _ in }
     let toggle: () -> Void
 
     @State private var isHovering = false
@@ -164,6 +166,12 @@ struct PanelRow: View {
         .contextMenu {
             if let revealURL {
                 Button("Finder'da Göster") { NSWorkspace.shared.activateFileViewerSelecting([revealURL]) }
+            }
+            if !protect.isEmpty {
+                Divider()
+                ForEach(protect) { option in
+                    Button(option.title) { withAnimation { onProtect(option.item) } }
+                }
             }
         }
         .help(tooltip)

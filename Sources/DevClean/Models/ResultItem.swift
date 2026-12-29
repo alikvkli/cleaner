@@ -11,9 +11,22 @@ struct ResultItem: Identifiable {
     let size: Int64
     let isSelected: Bool
     let risk: RiskLevel
+    /// Sağ tık menüsündeki koruma seçenekleri
+    let protect: [ProtectOption]
     let toggle: () -> Void
 
     var needsReview: Bool { risk == .high }
+}
+
+struct ProtectOption: Identifiable {
+    let title: String
+    let item: ProtectedItem
+    var id: String { title }
+
+    static func project(_ root: URL) -> ProtectOption {
+        ProtectOption(title: "“\(root.lastPathComponent)” Projesini Koru",
+                      item: ProtectedItem(path: root.path, name: root.lastPathComponent))
+    }
 }
 
 extension ResultItem {
@@ -25,7 +38,8 @@ extension ResultItem {
                 id: t.id, title: t.name,
                 detail: describe(t.riskLevel, t.description),
                 path: t.path.path, size: t.size, isSelected: t.isSelected,
-                risk: t.riskLevel
+                risk: t.riskLevel,
+                protect: [ProtectOption(title: "Bunu Bir Daha Önerme", item: ProtectedItem(path: t.protectionPath, name: t.name))]
             ) { viewModel.toggleTarget(t.id, in: type) }
         }
         let scanned = result.scannedTargets.map { s in
@@ -34,7 +48,12 @@ extension ResultItem {
                 detail: s.isTrackedByGit ? "Git'te takip ediliyor; Çöp Kutusu'na taşınır"
                     : (s.lastUsedDescription ?? "Proje derleme / bağımlılık dizini"),
                 path: s.path.path, size: s.size, isSelected: s.isSelected,
-                risk: s.needsReview ? .high : s.riskLevel
+                risk: s.needsReview ? .high : s.riskLevel,
+                protect: [
+                    ProtectOption(title: "Bunu Bir Daha Önerme",
+                                  item: ProtectedItem(path: s.path.path, name: "\(s.parentProject)/\(s.patternName)")),
+                    .project(s.projectRoot)
+                ]
             ) { viewModel.toggleScannedTarget(s.id, in: type) }
         }
         return (fixed + scanned).sorted { $0.size > $1.size }

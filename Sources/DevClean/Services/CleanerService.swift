@@ -114,9 +114,10 @@ actor CleanerService {
 
     /// Seçilen hedefleri temizle
     func clean(results: [ScanResult], progress: @escaping (CleanProgress) -> Void) async -> CleanReport {
-        let targets = results.flatMap(\.targets).filter { $0.isSelected && $0.exists && $0.size > 0 }
+        let protection = ProtectionList.load() // son güvence: korunan öğe seçili gelse bile silinmez
+        let targets = results.flatMap(\.targets).filter { $0.isSelected && $0.exists && $0.size > 0 && !protection.blocks($0) }
             .sorted { $0.action.order < $1.action.order }
-        let scanned = results.flatMap(\.scannedTargets).filter(\.isSelected)
+        let scanned = results.flatMap(\.scannedTargets).filter { $0.isSelected && !protection.blocks($0) }
         let total = targets.count + scanned.count
 
         var report = CleanReport()
