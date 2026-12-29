@@ -28,7 +28,7 @@ struct AppsView: View {
                 Button("Kaldır", role: .destructive) { viewModel.uninstallSelectedApp() }
                 Button("Vazgeç", role: .cancel) {}
             } message: {
-                Text("Seçilen \(selected.count) öğe (\(ByteFormatter.format(selectedSize))) kaldırılacak. Uygulama paketi Çöp Kutusu'na taşınır; diğer dosyalar kalıcı olarak silinir.")
+                Text("Seçilen \(selected.count) öğe (\(ByteFormatter.format(selectedSize))) kaldırılacak. Hepsi Çöp Kutusu'na taşınır; fikrini değiştirirsen geri alabilirsin.")
             }
     }
 

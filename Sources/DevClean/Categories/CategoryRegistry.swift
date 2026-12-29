@@ -10,6 +10,7 @@ enum CategoryRegistry {
         FlutterCategory(),
         UnityCategory(),   // .NET'ten önce: Unity projelerindeki .csproj'lar obj/ eşleşmesini Unity'ye bıraksın
         GradleCategory(),
+        AndroidCategory(),
         ComposerCategory(),
         PythonCategory(),
         RubyCategory(),
@@ -19,6 +20,7 @@ enum CategoryRegistry {
         DotNetCategory(),
         SwiftCategory(),
         MacOSCategory(),
+        AICategory(),
         AppCacheCategory(),
         SystemCategory(),
         UserDataCategory()  // en sonda: diğer satırların kapsamadığı alanı hesaplar

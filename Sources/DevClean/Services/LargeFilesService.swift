@@ -62,7 +62,7 @@ final class LargeFilesService {
             let folderURL = home.appendingPathComponent(folderName)
             guard fileManager.fileExists(atPath: folderURL.path), isPathSafeToScan(folderURL) else { continue }
             
-            let keys: [URLResourceKey] = [.fileSizeKey, .isDirectoryKey]
+            let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isDirectoryKey]
             guard let enumerator = fileManager.enumerator(
                 at: folderURL,
                 includingPropertiesForKeys: keys,
@@ -87,7 +87,8 @@ final class LargeFilesService {
                     continue
                 }
                 
-                if let size = resourceValues.fileSize {
+                // Diskte kapladığı yer: yalnızca iCloud'da duran dosya burada yer tutmaz, silinirse iCloud'dan da gider
+                if let size = resourceValues.totalFileAllocatedSize {
                     if Int64(size) >= minSize {
                         let item = LargeFileItem(
                             name: fileURL.lastPathComponent,

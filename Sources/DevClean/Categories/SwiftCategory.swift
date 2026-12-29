@@ -39,12 +39,6 @@ struct SwiftCategory: CleanCategory {
                 markerFile: "Podfile",
                 description: "CocoaPods bağımlılıkları — pod install ile geri yüklenir",
                 riskLevel: .medium
-            ),
-            ScanPattern(
-                directoryName: "DerivedData",
-                markerFile: "*.xcodeproj|*.xcworkspace",
-                description: "Proje içi Xcode derleme çıktıları",
-                riskLevel: .low
             )
         ]
     }

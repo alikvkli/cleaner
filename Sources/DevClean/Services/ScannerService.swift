@@ -161,6 +161,9 @@ actor ScannerService {
             return
         }
 
+        // Python ortamlarının (adı ne olursa olsun) ve conda kurulumlarının içi proje değildir
+        if depth > 0, contents.contains(where: { ["pyvenv.cfg", "conda-meta"].contains($0.lastPathComponent) }) { return }
+
         for item in contents {
             if Task.isCancelled { return }
             guard let values = try? item.resourceValues(forKeys: [.isDirectoryKey]),

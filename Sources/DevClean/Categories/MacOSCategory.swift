@@ -19,13 +19,6 @@ struct MacOSCategory: CleanCategory {
                 categoryType: .macos
             ),
             CleanTarget(
-                path: home.appendingPathComponent("Library/Developer/Xcode/iOS DeviceSupport"),
-                name: "iOS DeviceSupport",
-                description: "Bağlanan iOS cihazları için debug sembol dosyaları",
-                riskLevel: .medium,
-                categoryType: .macos
-            ),
-            CleanTarget(
                 path: home.appendingPathComponent("Library/Developer/CoreSimulator/Caches"),
                 name: "Xcode Simülatör Önbellekleri",
                 description: "Simülatörlerin geçici indirme ve runtime önbellekleri",
@@ -35,7 +28,16 @@ struct MacOSCategory: CleanCategory {
         ]
     }
 
-    var scanPatterns: [ScanPattern] { [] }
+    var scanPatterns: [ScanPattern] {
+        [
+            ScanPattern(
+                directoryName: "DerivedData",
+                markerFile: "*.xcodeproj|*.xcworkspace",
+                description: "Proje içi Xcode derleme çıktıları",
+                riskLevel: .low
+            )
+        ]
+    }
 }
 
 // MARK: - Uygulama Önbellekleri
@@ -43,7 +45,19 @@ struct MacOSCategory: CleanCategory {
 
 struct AppCacheCategory: CleanCategory {
     let type: CategoryType = .appCache
-    var fixedTargets: [CleanTarget] { [] }
+    var fixedTargets: [CleanTarget] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return [
+            CleanTarget(
+                path: home.appendingPathComponent("Library/Caches/Homebrew"),
+                name: "Homebrew cache ve eski sürümler",
+                description: "Homebrew paket indirme ve eski sürüm dosyaları",
+                riskLevel: .low,
+                categoryType: .appCache,
+                action: .brewCleanup
+            )
+        ]
+    }
     var scanPatterns: [ScanPattern] { [] }
 }
 
@@ -56,14 +70,6 @@ struct SystemCategory: CleanCategory {
         let home = FileManager.default.homeDirectoryForCurrentUser
 
         return [
-            CleanTarget(
-                path: home.appendingPathComponent("Library/Caches/Homebrew"),
-                name: "Homebrew cache ve eski sürümler",
-                description: "Homebrew paket indirme ve eski sürüm dosyaları",
-                riskLevel: .low,
-                categoryType: .system,
-                action: .brewCleanup
-            ),
             CleanTarget(
                 path: home.appendingPathComponent("Library/Logs"),
                 name: "Kullanıcı log'ları",
@@ -85,7 +91,7 @@ struct SystemCategory: CleanCategory {
 }
 
 // MARK: - Uygulamalar ve Büyük Klasörler
-// Hiçbiri otomatik seçilmez: uygulama paketleri, uygulama veri klasörleri, yapay zekâ geçmişleri.
+// Hiçbiri otomatik seçilmez: uygulama veri klasörleri ve eski sürüm ayarları.
 
 struct UserDataCategory: CleanCategory {
     let type: CategoryType = .userData

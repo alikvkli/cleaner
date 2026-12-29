@@ -44,14 +44,14 @@ extension ResultItem {
         }
         let scanned = result.scannedTargets.map { s in
             ResultItem(
-                id: s.id, title: "\(s.parentProject)/\(s.patternName)",
+                id: s.id, title: s.displayName,
                 detail: s.isTrackedByGit ? "Git'te takip ediliyor; Çöp Kutusu'na taşınır"
                     : (s.lastUsedDescription ?? "Proje derleme / bağımlılık dizini"),
                 path: s.path.path, size: s.size, isSelected: s.isSelected,
                 risk: s.needsReview ? .high : s.riskLevel,
                 protect: [
                     ProtectOption(title: "Bunu Bir Daha Önerme",
-                                  item: ProtectedItem(path: s.path.path, name: "\(s.parentProject)/\(s.patternName)")),
+                                  item: ProtectedItem(path: s.path.path, name: s.displayName)),
                     .project(s.projectRoot)
                 ]
             ) { viewModel.toggleScannedTarget(s.id, in: type) }

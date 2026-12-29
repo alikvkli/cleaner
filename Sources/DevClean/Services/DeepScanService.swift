@@ -11,19 +11,22 @@ enum DeepScanService {
     private static let minSize: Int64 = 1_000_000
 
     static func targets(for type: CategoryType) async -> [CleanTarget] {
+        let tools = toolCaches(for: type)
         switch type {
         case .docker: return await DockerService.targets()
-        case .macos: return await xcode()
+        case .macos: return await xcode() + tools
         case .appCache: return userCaches() + electronCaches() + containerCaches() + appMisc()
         case .system: return systemItems()
         case .userData: return userDataItems()
-        case .gradle: return gradle() + androidSDK()
-        case .node: return node()
-        case .python: return pythonModels()
+        case .gradle: return gradle() + versions(".konan", "Kotlin/Native", .gradle)
+        case .android: return androidDevices() + androidSDK()
+        case .ai: return ai()
+        case .node: return node() + tools
+        case .python: return python() + tools
         case .flutter: return flutter() + dartAnalysis()
         case .rust: return versions(".rustup/toolchains", "Rust toolchain", .rust)
         case .unity: return unityEditors()
-        default: return []
+        default: return tools
         }
     }
 
@@ -53,7 +56,7 @@ enum DeepScanService {
         }
     }
 
-    // MARK: Gradle / Android
+    // MARK: Gradle
 
     private static func gradle() -> [CleanTarget] {
         children(".gradle/caches").compactMap {
@@ -63,31 +66,66 @@ enum DeepScanService {
         }
     }
 
+    // MARK: Android
+
+    private struct AVD {
+        let url: URL
+        let name: String
+        let config: String
+    }
+
+    private static func avds() -> [AVD] {
+        children(".android/avd").filter { $0.pathExtension == "avd" }.map { url in
+            let config = (try? String(contentsOf: url.appendingPathComponent("config.ini"), encoding: .utf8)) ?? ""
+            return AVD(url: url, name: avdName(config: config, fallback: url.deletingPathExtension().lastPathComponent), config: config)
+        }
+    }
+
+    /// Android Studio'da görünen ad: "Pixel 9 API 36"
+    static func avdName(config: String, fallback: String) -> String {
+        let key = "avd.ini.displayname"
+        for line in config.components(separatedBy: .newlines) {
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2, parts[0] == key, !parts[1].isEmpty { return parts[1] }
+        }
+        return fallback.replacingOccurrences(of: "_", with: " ")
+    }
+
+    private static func androidDevices() -> [CleanTarget] {
+        avds().compactMap {
+            make($0.url, "Emülatör: \($0.name)", "Sanal cihaz ve içindeki uygulama verisi silinir", .high, .android, action: .androidDevice)
+        }
+    }
+
+    /// Açık bir Android emülatörü var mı? (köşeli parantez, komutun kendisiyle eşleşmesini önler)
+    static func isEmulatorRunning() async -> Bool {
+        guard let result = try? await ShellService.run("pgrep", arguments: ["-f", "emulator/[q]emu"]) else { return true }
+        return result.exitCode != 1 // 1: eşleşen süreç yok
+    }
+
     /// AVD config.ini dosyalarında adı geçmeyen system image'ler kullanılmıyordur.
     private static func androidSDK() -> [CleanTarget] {
         let sdk = "Library/Android/sdk/"
-        let configs = children(".android/avd").filter { $0.pathExtension == "avd" }
-            .compactMap { try? String(contentsOf: $0.appendingPathComponent("config.ini"), encoding: .utf8) }
+        let devices = avds()
         var result: [CleanTarget] = []
         for api in children(sdk + "system-images") {
             for variant in subdirs(api) {
                 for abi in subdirs(variant) {
-                    let rel = "system-images/\(api.lastPathComponent)/\(variant.lastPathComponent)/\(abi.lastPathComponent)"
-                    let used = configs.contains { $0.contains(rel) }
-                    result += [make(abi, "Android emülatör imajı: \(api.lastPathComponent)",
-                                    (used ? "Bir sanal cihaz bunu kullanıyor; silinirse açılmaz" : "Hiçbir sanal cihaz kullanmıyor") + " • \(variant.lastPathComponent)/\(abi.lastPathComponent)",
-                                    used ? .high : .medium, .gradle, preselect: false)].compactMap { $0 }
+                    let kind = "\(variant.lastPathComponent)/\(abi.lastPathComponent)"
+                    let users = devices.filter { $0.config.contains("system-images/\(api.lastPathComponent)/\(kind)") }.map(\.name)
+                    result += [make(abi, "Emülatör imajı: \(api.lastPathComponent)",
+                                    (users.isEmpty ? "Kullanan emülatör yok" : "Kullanan: \(users.joined(separator: ", "))") + " · \(kind)",
+                                    users.isEmpty ? .medium : .high, .android, preselect: false)].compactMap { $0 }
                 }
             }
         }
         result += children(sdk + "ndk").compactMap {
-            make($0, "Android NDK \($0.lastPathComponent)", "Native derleme araçları — gerekirse Gradle yeniden indirir", .medium, .gradle, preselect: false)
+            make($0, "Android NDK \($0.lastPathComponent)", "Native derleme araçları — gerekirse Gradle yeniden indirir", .medium, .android, preselect: false)
         }
         for (dir, label) in [("platforms", "Android platform"), ("sources", "Android kaynak kodu"), ("build-tools", "Android build-tools")] {
-            result += versions(sdk + dir, label, .gradle)
+            result += versions(sdk + dir, label, .android)
         }
-        result += versions(".konan", "Kotlin/Native", .gradle)
-        result += [make(home.appendingPathComponent(".android/cache"), "Android SDK indirme önbelleği", "Yeniden indirilir", .low, .gradle)].compactMap { $0 }
+        result += [make(home.appendingPathComponent(".android/cache"), "Android SDK indirme önbelleği", "Yeniden indirilir", .low, .android)].compactMap { $0 }
         return result
     }
 
@@ -102,18 +140,13 @@ enum DeepScanService {
             (".cache/pkg", "pkg cache", "Önceden derlenmiş Node ikili dosyaları")
         ]
         // .expo kökü oturum bilgisi tutar; yalnızca indirme önbellekleri alınır
-        return (items + [("Library/Application Support/Code/agent-host/sdk-cache", "VS Code ajan SDK önbelleği", "Yeniden indirilir")]
-            + [".expo/ios-simulator-app-cache", ".expo/android-apk-cache"].map { ($0, "Expo Go önbelleği", "Yeniden indirilir") })
+        return (items + [".expo/ios-simulator-app-cache", ".expo/android-apk-cache"].map { ($0, "Expo Go önbelleği", "Yeniden indirilir") })
             .compactMap { make(home.appendingPathComponent($0.0), $0.1, $0.2, .low, .node) }
             + versions(".nvm/versions/node", "Node sürümü", .node, .high)
     }
 
-    private static func pythonModels() -> [CleanTarget] {
-        children(".cache/huggingface/hub").filter { $0.lastPathComponent.contains("--") }.compactMap {
-            make($0, "HuggingFace: \($0.lastPathComponent)", "İndirilmiş yapay zekâ modeli / veri seti", .medium, .python, preselect: false)
-        } + versions(".pyenv/versions", "Python sürümü", .python, .high) + [
-            make(home.appendingPathComponent(".ollama/models"), "Ollama modelleri", "İndirilmiş yapay zekâ modelleri", .medium, .python, preselect: false),
-            make(home.appendingPathComponent(".lmstudio/models"), "LM Studio modelleri", "İndirilmiş yapay zekâ modelleri", .medium, .python, preselect: false),
+    private static func python() -> [CleanTarget] {
+        versions(".pyenv/versions", "Python sürümü", .python, .high) + [
             make(home.appendingPathComponent("miniconda3/pkgs"), "Conda paket önbelleği", "Yeniden indirilir", .medium, .python, preselect: false),
             make(home.appendingPathComponent("anaconda3/pkgs"), "Conda paket önbelleği", "Yeniden indirilir", .medium, .python, preselect: false),
             make(home.appendingPathComponent("miniforge3/pkgs"), "Conda paket önbelleği", "Yeniden indirilir", .medium, .python, preselect: false),
@@ -122,13 +155,41 @@ enum DeepScanService {
         ].compactMap { $0 }
     }
 
+    // MARK: Yapay Zekâ
+
+    private static func ai() -> [CleanTarget] {
+        let support = home.appendingPathComponent("Library/Application Support")
+        let huggingFace = children(".cache/huggingface/hub").filter { $0.lastPathComponent.contains("--") }.compactMap {
+            make($0, "Hugging Face: \(huggingFaceName($0.lastPathComponent))", "İndirilmiş model veya veri seti", .medium, .ai, preselect: false)
+        }
+        // Klasör düzeni: yayıncı/model
+        let lmStudio = children(".lmstudio/models").flatMap { subdirs($0) }.compactMap {
+            make($0, "LM Studio: \($0.lastPathComponent)", "İndirilmiş model", .medium, .ai, preselect: false)
+        }
+        let claude = children(".claude/projects").compactMap {
+            make($0, "Claude Code geçmişi: \($0.lastPathComponent)", "Sohbet kayıtları ve proje belleği — geri getirilemez", .high, .ai)
+        }
+        return huggingFace + lmStudio + claude + [
+            make(home.appendingPathComponent(".ollama/models"), "Ollama modelleri (tümü)", "Tek tek silmek için: ollama rm", .medium, .ai, preselect: false),
+            make(support.appendingPathComponent("Claude/vm_bundles"), "Claude sanal makinesi", "Claude Cowork VM diski — yeniden indirilir, içindeki oturum verisi kaybolur", .high, .ai),
+            make(home.appendingPathComponent(".gemini/antigravity/conversations"), "Antigravity konuşmaları (eski)", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .ai),
+            make(home.appendingPathComponent(".gemini/antigravity-ide/conversations"), "Antigravity IDE konuşmaları", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .ai),
+            make(home.appendingPathComponent(".gemini/antigravity-ide/brain"), "Antigravity IDE çalışma verisi", "Ajanın plan ve çıktı dosyaları — geri getirilemez", .high, .ai)
+        ].compactMap { $0 }
+    }
+
+    /// "models--org--ad" → "org/ad"
+    static func huggingFaceName(_ folder: String) -> String {
+        folder.components(separatedBy: "--").dropFirst().joined(separator: "/")
+    }
+
     // MARK: macOS
 
     // MARK: Xcode / Simülatör
 
     private static func xcode() async -> [CleanTarget] {
         var result = archives() + xcodeMisc()
-        result += ["watchOS", "tvOS", "visionOS"].flatMap {
+        result += ["iOS", "watchOS", "tvOS", "visionOS"].flatMap {
             versions("Library/Developer/Xcode/\($0) DeviceSupport", "\($0) DeviceSupport", .macos)
         }
         result += await simulators()
@@ -158,17 +219,47 @@ enum DeepScanService {
             .map(\.lastPathComponent)
     )
 
+    private struct ToolCache {
+        let folder: String, type: CategoryType, name: String, detail: String
+        var risk = RiskLevel.low
+    }
+
+    /// ~/Library/Caches içinde olup bir geliştirme aracına ait olanlar kendi kategorisinde gösterilir
+    private static let tools: [ToolCache] = [
+        ToolCache(folder: "com.apple.dt.Xcode", type: .macos, name: "Xcode uygulama önbelleği", detail: "Kendiliğinden yeniden oluşur"),
+        ToolCache(folder: "com.apple.python", type: .python, name: "Python bytecode önbelleği", detail: "Kendiliğinden yeniden oluşur"),
+        ToolCache(folder: "ms-playwright", type: .node, name: "Playwright tarayıcıları", detail: "İndirilmiş test tarayıcıları", risk: .medium),
+        ToolCache(folder: "Cypress", type: .node, name: "Cypress uygulaması", detail: "İndirilmiş test aracı", risk: .medium),
+        ToolCache(folder: "electron", type: .node, name: "Electron indirmeleri", detail: "Yeniden indirilir"),
+        ToolCache(folder: "electron-builder", type: .node, name: "electron-builder önbelleği", detail: "Yeniden indirilir"),
+        ToolCache(folder: "node-gyp", type: .node, name: "node-gyp başlık dosyaları", detail: "Yeniden indirilir"),
+        ToolCache(folder: "typescript", type: .node, name: "TypeScript tip önbelleği", detail: "Editörün indirdiği tip tanımları"),
+        ToolCache(folder: "pnpm", type: .node, name: "pnpm önbelleği", detail: "Yeniden indirilir"),
+        ToolCache(folder: "deno", type: .node, name: "Deno önbelleği", detail: "Yeniden indirilir"),
+        ToolCache(folder: "gopls", type: .go, name: "gopls önbelleği", detail: "Editörün Go analiz verisi"),
+        ToolCache(folder: "goimports", type: .go, name: "goimports önbelleği", detail: "Kendiliğinden yeniden oluşur"),
+        ToolCache(folder: "golangci-lint", type: .go, name: "golangci-lint önbelleği", detail: "Kendiliğinden yeniden oluşur"),
+        ToolCache(folder: "org.carthage.CarthageKit", type: .swift, name: "Carthage önbelleği", detail: "Yeniden indirilir")
+    ]
+
+    private static func toolCaches(for type: CategoryType) -> [CleanTarget] {
+        tools.filter { $0.type == type }.compactMap {
+            let url = home.appendingPathComponent("Library/Caches/" + $0.folder)
+            guard !FileSizeService.isSymlink(url) else { return nil }
+            return make(url, $0.name, $0.detail, $0.risk, type, preselect: !isAppRunning($0.folder))
+        }
+    }
+
     private static func userCaches() -> [CleanTarget] {
         children("Library/Caches").compactMap { url in
             let name = url.lastPathComponent
-            guard !ownedCaches.contains(name) else { return nil }
-            if name.hasPrefix("com.apple."), name != "com.apple.dt.Xcode", name != "com.apple.python" {
+            guard !ownedCaches.contains(name), !tools.contains(where: { $0.folder == name }) else { return nil }
+            if name.hasPrefix("com.apple.") {
                 return make(url, "Önbellek: \(name)", "macOS önbelleği — ilgili uygulama açıkken temizlemek sorun çıkarabilir",
                             .medium, .appCache, preselect: false, action: .deleteContents)
             }
-            let big = name.hasPrefix("ms-playwright")
-            return make(url, "Önbellek: \(name)", big ? "İndirilmiş test tarayıcıları" : "Uygulama önbelleği — kendiliğinden yeniden oluşur",
-                        big ? .medium : .low, .appCache, preselect: !isAppRunning(name))
+            return make(url, "Önbellek: \(name)", "Uygulama önbelleği — kendiliğinden yeniden oluşur",
+                        .low, .appCache, preselect: !isAppRunning(name))
         }
     }
 
@@ -241,7 +332,8 @@ enum DeepScanService {
 
     private static func appMisc() -> [CleanTarget] {
         let support = home.appendingPathComponent("Library/Application Support")
-        return [make(support.appendingPathComponent("Google/GoogleUpdater/crx_cache"), "Google güncelleyici önbelleği", "Chrome güncelleme paketleri", .low, .appCache)].compactMap { $0 }
+        return [make(support.appendingPathComponent("Google/GoogleUpdater/crx_cache"), "Google güncelleyici önbelleği", "Chrome güncelleme paketleri", .low, .appCache),
+                make(support.appendingPathComponent("Code/agent-host/sdk-cache"), "VS Code ajan SDK önbelleği", "Yeniden indirilir", .low, .appCache)].compactMap { $0 }
     }
 
     // MARK: macOS Sistem
@@ -258,17 +350,9 @@ enum DeepScanService {
     // MARK: Uygulama Verileri
 
     private static func userDataItems() -> [CleanTarget] {
-        let support = home.appendingPathComponent("Library/Application Support")
-        return jetBrainsOldVersions() + children(".claude/projects").compactMap {
-            make($0, "Claude Code geçmişi: \($0.lastPathComponent)", "Sohbet kayıtları ve proje belleği — geri getirilemez", .high, .userData)
-        } + children("Music/Music/Previous Libraries.localized").compactMap {
+        jetBrainsOldVersions() + children("Music/Music/Previous Libraries.localized").compactMap {
             make($0, "Eski müzik kütüphanesi: \($0.lastPathComponent)", "Müzik uygulamasının eski veritabanı yedeği", .high, .userData)
-        } + [
-            make(support.appendingPathComponent("Claude/vm_bundles"), "Claude sanal makinesi", "Claude Cowork VM diski — yeniden indirilir, içindeki oturum verisi kaybolur", .high, .userData),
-            make(home.appendingPathComponent(".gemini/antigravity/conversations"), "Antigravity konuşmaları (eski)", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .userData),
-            make(home.appendingPathComponent(".gemini/antigravity-ide/conversations"), "Antigravity IDE konuşmaları", "Yapay zekâ konuşma geçmişi — geri getirilemez", .high, .userData),
-            make(home.appendingPathComponent(".gemini/antigravity-ide/brain"), "Antigravity IDE çalışma verisi", "Ajanın plan ve çıktı dosyaları — geri getirilemez", .high, .userData)
-        ].compactMap { $0 }
+        }
     }
 
     static func isSimulatorShutdown(_ udid: String) async -> Bool {
@@ -289,17 +373,18 @@ enum DeepScanService {
                 let open = d["state"] as? String != "Shutdown"
                 let dead = d["isAvailable"] as? Bool == false
                 let url = URL(fileURLWithPath: data).deletingLastPathComponent()
+                let title = "\(name) (\(runtimeName(runtime)))" // aynı model birden çok sürümde olabilir
                 // Cihazı ve kurulu uygulamaları silmeden boşaltılabilen kısım
                 var shared: Int64 = 0
                 if !dead && !open {
                     for (sub, label) in [("Library/Application Support/PRBPosterExtensionDataStore", "duvar kâğıdı önbelleği"), ("Library/Caches", "önbellek")] {
-                        if let t = make(url.appendingPathComponent("data/" + sub), "Simülatör \(name): \(label)",
+                        if let t = make(url.appendingPathComponent("data/" + sub), "Simülatör \(title): \(label)",
                                         "Yeniden üretilir; cihaz ve uygulamalar kalır", .low, .macos, action: .simctlData(udid: udid)) {
                             result.append(t); shared += t.size
                         }
                     }
                 }
-                if var t = make(url, "Simülatör: \(name)",
+                if var t = make(url, "Simülatör: \(title)",
                                 dead ? "Runtime'ı kaldırılmış, artık kullanılamıyor" : (open ? "Şu an AÇIK • " : "") + "Cihaz ve içindeki uygulama verisi silinir",
                                 dead ? .low : .high, .macos, action: .simctlDevice(udid)) {
                     t.size = max(1, t.size - shared) // alt satırlar iki kez sayılmasın
@@ -313,13 +398,20 @@ enum DeepScanService {
                   let size = (r["sizeBytes"] as? NSNumber)?.int64Value else { continue }
             let used = usedRuntimes.contains(r["runtimeIdentifier"] as? String ?? "")
             result.append(CleanTarget(
-                path: URL(fileURLWithPath: r["path"] as? String ?? "/"), name: "Simülatör runtime \(r["version"] as? String ?? "")",
+                path: URL(fileURLWithPath: r["path"] as? String ?? "/"), name: "Simülatör sistemi: \(runtimeName(r["runtimeIdentifier"] as? String ?? r["version"] as? String ?? ""))",
                 description: used ? "Mevcut simülatörler bunu kullanıyor; silinirse çalışmazlar" : "Hiçbir simülatör kullanmıyor — Xcode'dan yeniden indirilebilir",
                 riskLevel: used ? .high : .medium, categoryType: .macos,
                 size: size, isSelected: false, exists: true, action: .simctlRuntime(id)
             ))
         }
         return result
+    }
+
+    /// "com.apple.CoreSimulator.SimRuntime.iOS-18-2" → "iOS 18.2"
+    static func runtimeName(_ identifier: String) -> String {
+        let parts = (identifier.components(separatedBy: ".SimRuntime.").last ?? identifier).components(separatedBy: "-")
+        guard parts.count > 1 else { return identifier }
+        return parts[0] + " " + parts.dropFirst().joined(separator: ".")
     }
 
     // MARK: Yardımcılar

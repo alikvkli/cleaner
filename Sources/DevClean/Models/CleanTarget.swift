@@ -10,6 +10,7 @@ enum CleanAction: Hashable {
     case simctlData(udid: String) // Kapalı simülatörün yeniden üretilebilir verisini boşalt
     case trashItem            // Çöp Kutusu'na taşı (geri alınabilir)
     case admin(AdminTask)     // Yönetici parolası gerekir
+    case androidDevice        // Sanal cihazı, kayıt dosyasıyla (.ini) birlikte sil
     case simctlDevice(String)
     case simctlRuntime(String)
     case dockerContainer(String)
@@ -22,7 +23,7 @@ enum CleanAction: Hashable {
     var order: Int {
         switch self {
         case .simctlData: return -1 // cihazın kendisinden önce
-        case .dockerContainer, .simctlDevice: return 0
+        case .dockerContainer, .simctlDevice, .androidDevice: return 0
         case .dockerImage, .dockerVolume, .simctlRuntime: return 1
         case .trashItem: return 4 // çöp boşaltma ve alt öğelerden sonra
         case .admin: return 3
@@ -65,6 +66,13 @@ struct ScannedTarget: Identifiable, Hashable {
     var riskLevel: RiskLevel = .low
     var projectRoot: URL          // Deponun / projenin kök klasörü
     var lastUsed: Date? = nil     // Projedeki son etkinlik; belirlenemediyse nil
+
+    /// "Proje/android/app/build": her Android projesinde aynı görünen "app/build" yerine hangi proje olduğu okunur
+    var displayName: String {
+        let root = projectRoot.path
+        guard path.path.hasPrefix(root + "/") else { return "\(parentProject)/\(patternName)" }
+        return projectRoot.lastPathComponent + path.path.dropFirst(root.count)
+    }
 
     /// Yalnızca elle seçilebilir: Git'te kayıtlı veya yeniden üretilemeyebilecek klasör (ör. Unity Builds)
     var needsReview: Bool { isTrackedByGit || riskLevel == .high }

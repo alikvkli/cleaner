@@ -180,7 +180,9 @@ final class DashboardViewModel {
             self.dockerStatus = docker
             self.hasFullDiskAccess = FileSizeService.hasFullDiskAccess()
             self.scanResults = results
-            self.appState = .scanned
+            self.scanTask = nil
+            // Tarama sürerken başka sekmede silme başladıysa onun ekranı bozulmasın
+            if self.isScanning { self.appState = .scanned }
         }
     }
 
@@ -233,7 +235,7 @@ final class DashboardViewModel {
         case .foundScannedTarget(let scanned, let type):
             scanFoundSize += scanned.size
             scanFound[type, default: 0] += scanned.size
-            scanProgressMessage = "\(scanned.parentProject)/\(scanned.patternName): \(ByteFormatter.format(scanned.size))"
+            scanProgressMessage = "\(scanned.displayName): \(ByteFormatter.format(scanned.size))"
 
         case .categoryDone(let type, let size):
             scannedCategories.insert(type)
@@ -628,7 +630,7 @@ final class DashboardViewModel {
 
     /// Büyük dosya / uygulama kaldırma sonrası; mevcut tarama sonuçları varsa Dashboard'u bozmadan .scanned durumuna dön
     private func restoreAppStateAfterSideTask() {
-        appState = scanResults.isEmpty ? .idle : .scanned
+        appState = scanTask != nil ? .scanning : (scanResults.isEmpty ? .idle : .scanned)
     }
 
     // MARK: - Uygulama Kaldırıcı Metotları
@@ -652,6 +654,8 @@ final class DashboardViewModel {
         
         Task {
             let junks = await uninstallerService.scanJunk(for: app)
+            // Bu arada başka uygulama seçildiyse bu dosyalar onun altında görünmemeli
+            guard self.selectedAppForUninstall?.id == app.id else { return }
             self.appJunkItems = junks
             self.isScanningAppJunk = false
         }
@@ -715,9 +719,10 @@ final class DashboardViewModel {
             cleanSucceeded = freed > 0
             appState = .cleaned(freed)
             if failedCount == 0 && bundleRemoved {
-                cleanProgressMessage = "Uygulama başarıyla kaldırıldı! \(ByteFormatter.format(freed)) yer kazanıldı."
+                cleanProgressMessage = "\(app.name) Çöp Kutusu'na taşındı. Yer, çöpü boşaltınca açılır."
             } else {
-                cleanProgressMessage = "\(failedCount) öğe silinemedi (izin gerekebilir). \(ByteFormatter.format(freed)) yer kazanıldı."
+                cleanProgressMessage = (failedCount > 0 ? "\(failedCount) öğe taşınamadı (izin gerekebilir). " : "")
+                    + "\(ByteFormatter.format(freed)) Çöp Kutusu'na taşındı; yer, çöpü boşaltınca açılır."
             }
 
         }

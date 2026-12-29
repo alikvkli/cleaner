@@ -49,13 +49,8 @@ final class UninstallerService {
     
     func scanInstalledApps() async -> [InstalledApp] {
         let fileManager = FileManager.default
-        let appsDir = URL(fileURLWithPath: "/Applications")
-        
-        guard let contents = try? fileManager.contentsOfDirectory(
-            at: appsDir,
-            includingPropertiesForKeys: nil,
-            options: [.skipsSubdirectoryDescendants]
-        ) else { return [] }
+        let contents = [URL(fileURLWithPath: "/Applications"), fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications")]
+            .flatMap { (try? fileManager.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
         
         var apps: [InstalledApp] = []
         
@@ -171,12 +166,8 @@ final class UninstallerService {
 
     func deleteJunk(_ item: AppJunkItem) async -> Bool {
         do {
-            if item.path.pathExtension == "app" {
-                // Uygulama paketi geri alınabilsin diye Çöp Kutusu'na taşınır
-                try FileManager.default.trashItem(at: item.path, resultingItemURL: nil)
-            } else {
-                try FileManager.default.removeItem(at: item.path)
-            }
+            // Uygulama verileri kişisel olabilir: paketle birlikte hepsi geri alınabilir biçimde taşınır
+            try FileManager.default.trashItem(at: item.path, resultingItemURL: nil)
             return true
         } catch {
             print("Failed to delete junk \(item.path.path): \(error)")

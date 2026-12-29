@@ -180,7 +180,7 @@ struct CleanPlan {
                 }
             }
             for s in result.scannedTargets where s.isSelected {
-                let row = Row(id: s.id, name: "\(s.parentProject)/\(s.patternName)", size: s.size)
+                let row = Row(id: s.id, name: s.displayName, size: s.size)
                 if s.isTrackedByGit {
                     trash.append(row)
                 } else if s.needsReview {

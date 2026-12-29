@@ -39,56 +39,6 @@ enum Strings {
         "\(size) alan kazanıldı!"
     }
 
-    // MARK: - Kategori Açıklamaları
-    static func categoryDescription(for type: CategoryType) -> String {
-        switch type {
-        case .node:
-            return "node_modules dizinleri, npm/yarn/pnpm cache ve build çıktıları"
-        case .flutter:
-            return "Flutter build cache, pub-cache ve .dart_tool dizinleri"
-        case .unity:
-            return "Proje Library/Temp/obj dizinleri, UPM paket önbelleği ve Unity Hub indirmeleri"
-        case .gradle:
-            return "Gradle cache, wrapper dağıtımları ve Maven repository"
-        case .composer:
-            return "Composer cache ve vendor dizinleri"
-        case .python:
-            return "Virtual environment'lar, __pycache__ ve pip/poetry cache"
-        case .ruby:
-            return "Gem cache, bundler cache ve vendor/bundle dizinleri"
-        case .docker:
-            return "Kullanılmayan image'lar, durmuş container'lar ve build cache"
-        case .rust:
-            return "Cargo registry, git cache ve proje target dizinleri"
-        case .go:
-            return "Go modül cache'i ve build cache"
-        case .dotnet:
-            return "NuGet paketleri ve proje bin/obj dizinleri"
-        case .swift:
-            return "SwiftPM cache, proje .build ve Pods dizinleri"
-        case .macos:
-            return "DerivedData, DeviceSupport, simülatörler, runtime'lar ve arşivler"
-        case .appCache:
-            return "Tarayıcı, Electron ve sandbox uygulamalarının yeniden oluşan önbellekleri"
-        case .system:
-            return "Log'lar, çöp kutusu, Homebrew, sistem günlükleri ve macOS verileri"
-        case .userData:
-            return "Uygulama veri klasörleri ve geri getirilemeyen veriler. Uygulama kaldırmak için Uygulama Temizliği'ni kullan."
-        }
-    }
-
-    // MARK: - Risk Açıklamaları
-    static func riskDescription(for level: RiskLevel) -> String {
-        switch level {
-        case .low:
-            return "Güvenle silinebilir. İlgili paket yöneticisi ile tekrar yüklenebilir."
-        case .medium:
-            return "Silinebilir ancak yeniden indirilmesi zaman alabilir."
-        case .high:
-            return "Dikkatli olun! Silinirse geri getirilemeyebilir veya yeniden yapılandırma gerektirebilir."
-        }
-    }
-
     // MARK: - Boş Durumlar
     static let notInstalled = "Bu araç kurulu değil"
     static let nothingFound = "Temizlenecek bir şey bulunamadı"

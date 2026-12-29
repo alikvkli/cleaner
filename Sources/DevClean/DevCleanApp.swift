@@ -21,7 +21,7 @@ enum Main {
         for r in results where r.hasContent {
             print("\n\(r.categoryType.displayName): \(r.formattedSize) (seçili \(ByteFormatter.format(r.selectedSize)))")
             let rows = r.targets.filter { $0.size > 0 }.map { ($0.size, $0.isSelected, $0.name, $0.path.path, CleanPolicy.allows($0)) }
-                + r.scannedTargets.map { ($0.size, $0.isSelected, "\($0.parentProject)/\($0.patternName)", $0.path.path, CleanPolicy.allowsProject($0.path)) }
+                + r.scannedTargets.map { ($0.size, $0.isSelected, $0.displayName, $0.path.path, CleanPolicy.allowsProject($0.path)) }
             for row in rows.sorted(by: { $0.0 > $1.0 }) {
                 print("  [\(row.1 ? "x" : " ")] \(ByteFormatter.format(row.0))\t\(row.2)\t\(row.3)\(row.4 ? "" : "  !! silme politikası engelliyor")")
             }

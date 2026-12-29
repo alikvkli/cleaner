@@ -56,7 +56,7 @@ enum CleanPolicy {
         switch target.action {
         case .trashItem: return allowsTrash(target.path)
         case .deleteFiles, .brewCleanup: return allowsFixed(target.path)
-        case .deleteItem, .deleteContents, .simctlData: return allowsDynamic(target.path)
+        case .deleteItem, .deleteContents, .simctlData, .androidDevice: return allowsDynamic(target.path)
         default: return true // araç komutları dosya yolu kullanmaz
         }
     }
@@ -176,7 +176,7 @@ actor CleanerService {
             await perform(target.id, target.name, target.path.path) { try await self.run(target) }
         }
         for item in scanned {
-            await perform(item.id, "\(item.parentProject)/\(item.patternName)", item.path.path) {
+            await perform(item.id, item.displayName, item.path.path) {
                 guard CleanPolicy.allowsProject(item.path) else { throw ShellService.ShellError(message: "Güvenlik kuralı engelledi") }
                 if item.isTrackedByGit {
                     report.trashed += try self.trash(item.path)
@@ -209,6 +209,13 @@ actor CleanerService {
             // Taramadan sonra açılmış simülatörün verisine dokunulmaz
             guard await DeepScanService.isSimulatorShutdown(udid) else { throw ShellService.ShellError(message: "Simülatör açık; kapatıp yeniden dene") }
             return try delete(target.path, keepRoot: true)
+        case .androidDevice:
+            guard CleanPolicy.allowsDynamic(target.path), target.path.pathExtension == "avd" else { throw ShellService.ShellError(message: "Güvenlik kuralı engelledi") }
+            guard await !DeepScanService.isEmulatorRunning() else { throw ShellService.ShellError(message: "Android emülatörü açık; kapatıp yeniden dene") }
+            let freed = try delete(target.path, keepRoot: false)
+            // Kalan .ini, cihazı Android Studio'da bozuk gösterir
+            try? FileManager.default.removeItem(at: target.path.deletingPathExtension().appendingPathExtension("ini"))
+            return freed
         case .trashItem, .admin:
             throw ShellService.ShellError(message: "Desteklenmeyen işlem")
         case .brewCleanup:
