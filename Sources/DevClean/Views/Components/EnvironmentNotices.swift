@@ -9,7 +9,7 @@ struct DockerNotice: View {
     var body: some View {
         if case .stopped(let size) = viewModel.dockerStatus {
             NoticeCard(
-                icon: "shippingbox", title: "Docker kapalı olduğu için taranamadı",
+                icon: "shippingbox.fill", title: "Docker kapalı olduğu için taranamadı",
                 message: viewModel.dockerStartFailed
                     ? "Docker başlatılamadı. Docker Desktop'ı elle açıp yeniden tara."
                     : "Docker diski \(ByteFormatter.format(size)) yer kaplıyor. Kullanılmayan image ve önbellekleri görmek için Docker çalışmalı."
@@ -27,7 +27,7 @@ struct DiskAccessNotice: View {
     var body: some View {
         if !viewModel.hasFullDiskAccess {
             NoticeCard(
-                icon: "lock", title: "Tam Disk Erişimi verilmemiş",
+                icon: "lock.fill", title: "Tam Disk Erişimi verilmemiş",
                 message: "Çöp Kutusu, Safari ve Mail gibi korumalı klasörler okunamıyor. İzni verdikten sonra uygulamayı yeniden aç."
             ) {
                 Button("Ayarları Aç") {
@@ -47,17 +47,21 @@ private struct NoticeCard<Action: View>: View {
     @ViewBuilder let action: Action
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.title2).symbolRenderingMode(.multicolor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(message).font(.caption).foregroundStyle(.secondary)
+        GlassCard(tint: .orange) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title3)
+                    .foregroundStyle(.orange)
+                    .frame(width: 38, height: 38)
+                    .background(Color.orange.opacity(0.16), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(message).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                action.panelButton()
             }
-            Spacer()
-            action
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
     }
 }

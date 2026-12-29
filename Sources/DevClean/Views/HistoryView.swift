@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 // MARK: - Geçmiş
-// macOS yönergelerine göre: özet satırı, aya göre gruplanmış (Sistem Ayarları tarzı) listeler,
+// Üstte cam özet widget'ları, altta aya göre gruplanmış paneller;
 // açılınca ayrıntılar ad / yol / boyut olarak ayrı satırlarda; sağ tık ile Finder'da gösterilir.
 
 struct HistoryView: View {
@@ -43,21 +43,30 @@ struct HistoryView: View {
     var body: some View {
         Group {
             if viewModel.historyRecords.isEmpty {
-                ContentUnavailableView(
-                    "Henüz Temizlik Yapılmadı",
-                    systemImage: "clock.arrow.circlepath",
-                    description: Text("Yaptığın temizlikler burada listelenir.")
+                PlaceholderView(
+                    icon: "clock.arrow.circlepath", title: "Henüz temizlik yapılmadı",
+                    message: "Yaptığın temizlikler burada listelenir."
                 )
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        header
+                        summary
                         ForEach(sections, id: \.title) { section in
                             monthSection(section.title, section.records)
                         }
                     }
-                    .padding(24)
+                    .padding(GlassMetrics.pagePadding)
                 }
+            }
+        }
+        .navigationTitle("Geçmiş")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { confirmClear = true } label: {
+                    Label("Geçmişi Sil…", systemImage: "trash")
+                }
+                .help("Geçmişi Sil…")
+                .disabled(viewModel.historyRecords.isEmpty || viewModel.showCleaningProgress || viewModel.appState == .scanning)
             }
         }
         .confirmationDialog("Geçmiş silinsin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
@@ -70,39 +79,16 @@ struct HistoryView: View {
         }
     }
 
-    // MARK: - Başlık ve özet
+    // MARK: - Özet
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Geçmiş")
-                    .font(.title2.weight(.semibold))
-                Spacer()
-                Button("Geçmişi Sil…") { confirmClear = true }
+    private var summary: some View {
+        GlassGroup {
+            HStack(spacing: GlassMetrics.spacing) {
+                StatWidget(title: "Toplam kazanılan", icon: "externaldrive", value: ByteFormatter.format(totalFreed))
+                StatWidget(title: "Temizlik sayısı", icon: "sparkles", value: "\(viewModel.historyRecords.count)")
+                StatWidget(title: "Son temizlik", icon: "clock", value: lastCleanText)
             }
-
-            HStack(spacing: 0) {
-                stat("Toplam kazanılan", ByteFormatter.format(totalFreed))
-                Divider().frame(height: 32)
-                stat("Temizlik sayısı", "\(viewModel.historyRecords.count)")
-                Divider().frame(height: 32)
-                stat("Son temizlik", lastCleanText)
-            }
-            .padding(.vertical, 12)
-            .background(card)
-            .overlay(cardBorder)
         }
-    }
-
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.title3.weight(.semibold).monospacedDigit())
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var lastCleanText: String {
@@ -117,26 +103,18 @@ struct HistoryView: View {
 
     private func monthSection(_ title: String, _ records: [CleanHistoryItem]) -> some View {
         let total = records.reduce(Int64(0)) { $0 + $1.freedSize }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title.capitalized(with: Self.locale))
-                    .font(.headline)
-                Spacer()
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: title.capitalized(with: Self.locale)) {
                 Text(ByteFormatter.format(total))
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
-                    if index > 0 { Divider().padding(.leading, 74) }
+                    if index > 0 { Divider().padding(.leading, 86).padding(.trailing, 16) }
                     recordBlock(record)
                 }
             }
-            .background(card)
-            .overlay(cardBorder)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentPanel()
         }
     }
 
@@ -147,19 +125,15 @@ struct HistoryView: View {
         let hasDetails = !record.details.isEmpty
 
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .frame(width: 12)
+            HStack(spacing: 12) {
+                DisclosureChevron(isOpen: isOpen)
                     .opacity(hasDetails ? 1 : 0)
 
                 if let first = record.categoryTypes.first {
-                    CategoryBadge(type: first, size: 28)
+                    CategoryBadge(type: first, size: 34)
                 } else {
                     Image(systemName: "trash")
-                        .frame(width: 28, height: 28)
+                        .frame(width: 34, height: 34)
                         .foregroundStyle(.secondary)
                 }
 
@@ -176,30 +150,32 @@ struct HistoryView: View {
                 Text(record.formattedSize)
                     .monospacedDigit()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
             .contentShape(Rectangle())
             .onTapGesture {
                 guard hasDetails else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.snappy(duration: 0.25)) {
                     if isOpen { expanded.remove(record.id) } else { expanded.insert(record.id) }
                 }
             }
 
             if isOpen {
-                Divider()
                 VStack(spacing: 0) {
-                    ForEach(Array(record.details.enumerated()), id: \.offset) { index, detail in
-                        detailRow(HistoryDetail(detail), striped: index % 2 == 1)
+                    ForEach(Array(record.details.enumerated()), id: \.offset) { _, detail in
+                        detailRow(HistoryDetail(detail))
                     }
                 }
-                .padding(.vertical, 4)
-                .background(Color(nsColor: .textBackgroundColor).opacity(0.5))
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.leading, 74)
+                .padding(.trailing, 10)
+                .padding(.bottom, 10)
             }
         }
     }
 
-    private func detailRow(_ detail: HistoryDetail, striped: Bool) -> some View {
+    private func detailRow(_ detail: HistoryDetail) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(detail.name)
@@ -220,10 +196,9 @@ struct HistoryView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.leading, 74)
-        .padding(.trailing, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 5)
-        .background(striped ? Color(nsColor: .alternatingContentBackgroundColors[1]) : Color.clear)
+        .contentShape(Rectangle())
         .contextMenu {
             if let path = detail.path {
                 Button("Finder'da Göster") {
@@ -240,14 +215,6 @@ struct HistoryView: View {
     }
 
     // MARK: - Yardımcılar
-
-    private var card: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground)
-    }
-
-    private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5)
-    }
 
     /// "Node.js, Flutter · 16 öğe"
     private func categorySummary(_ record: CleanHistoryItem) -> String {

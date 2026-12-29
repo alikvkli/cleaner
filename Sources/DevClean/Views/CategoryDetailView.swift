@@ -6,144 +6,137 @@ struct CategoryDetailView: View {
     var viewModel: DashboardViewModel
     let categoryType: CategoryType
 
+    private var result: ScanResult? { viewModel.result(for: categoryType) }
+
+    private var isBusy: Bool {
+        viewModel.appState == .scanning || viewModel.appState == .cleaning
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                // Başlık
-                header
-
-                if categoryType == .docker { DockerNotice(viewModel: viewModel) }
-
-                if let result = viewModel.result(for: categoryType) {
-                    if result.hasContent {
-                        itemsCard(result: result)
-                    } else {
-                        emptyState
+        content
+            .navigationTitle(categoryType.displayName)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { viewModel.startScan() } label: {
+                        Label(Strings.scanButton, systemImage: "arrow.clockwise")
                     }
-                } else {
-                    needsScanState
+                    .help(Strings.scanButton)
+                    .disabled(isBusy || viewModel.showCleaningProgress)
                 }
             }
-            .padding(24)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let result, result.hasContent {
+            ScrollView {
+                VStack(spacing: 20) {
+                    header(result)
+                    if categoryType == .docker { DockerNotice(viewModel: viewModel) }
+                    itemsCard(result)
+                }
+                .padding(GlassMetrics.pagePadding)
+            }
+            .floatingBar {
+                if result.selectedSize > 0 {
+                    SelectionBar(count: selectedCount(result), size: result.selectedSize) {
+                        Button("Temizle…") {
+                            viewModel.categoryToClean = categoryType
+                            viewModel.showCleanConfirm = true
+                        }
+                        .disabled(isBusy)
+                    }
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: result.selectedSize)
+        } else {
+            VStack(spacing: 0) {
+                if categoryType == .docker {
+                    DockerNotice(viewModel: viewModel)
+                        .padding([.horizontal, .top], GlassMetrics.pagePadding)
+                }
+                if result != nil {
+                    PlaceholderView(
+                        icon: "sparkles", title: Strings.emptyCategory,
+                        message: Strings.categoryDescription(for: categoryType)
+                    )
+                } else {
+                    PlaceholderView(
+                        icon: "magnifyingglass", title: "Önce tarama yapman gerekiyor",
+                        message: Strings.categoryDescription(for: categoryType)
+                    ) {
+                        Button("Tara") { viewModel.startScan() }
+                            .disabled(isBusy)
+                    }
+                }
+            }
         }
     }
 
     // MARK: - Başlık
 
-    private var header: some View {
-        HStack(spacing: 16) {
-            CategoryBadge(type: categoryType, size: 44)
+    private func header(_ result: ScanResult) -> some View {
+        GlassCard(padding: 20) {
+            HStack(spacing: 16) {
+                CategoryBadge(type: categoryType, size: 56)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(categoryType.displayName)
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(.primary)
-
-                Text(Strings.categoryDescription(for: categoryType))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if let result = viewModel.result(for: categoryType), result.hasContent {
-                VStack(alignment: .trailing, spacing: 8) {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(result.formattedSize)
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.primary)
-                        Text("toplam")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    cleanButton(result: result)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(categoryType.displayName)
+                        .font(.title2.weight(.semibold))
+                    Text(Strings.categoryDescription(for: categoryType))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
+
+                Spacer(minLength: 16)
+
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(result.formattedSize)
+                        .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
+                    Text("toplam")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize()
             }
         }
-        .padding(20)
-        .background(RoundedRectangle(cornerRadius: 10).fill(ColorPalette.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
     }
 
     // MARK: - Öğeler
 
-    private func itemsCard(result: ScanResult) -> some View {
+    private func itemsCard(_ result: ScanResult) -> some View {
         let items = ResultItem.items(for: result, viewModel: viewModel)
         let safe = result.targets.filter { $0.exists && $0.size > 0 && $0.riskLevel != .high && !$0.isManual }
         let allSelected = safe.allSatisfy(\.isSelected)
             && result.scannedTargets.filter { !$0.isTrackedByGit }.allSatisfy(\.isSelected)
 
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                NativeCheckbox(state: allSelected ? .on : (result.selectedSize > 0 ? .mixed : .off)) {
+            HStack(spacing: 12) {
+                NativeCheckbox(
+                    state: allSelected ? .on : (result.selectedSize > 0 ? .mixed : .off),
+                    label: "Güvenle temizlenebilenlerin tümü"
+                ) {
                     viewModel.toggleAll(in: categoryType)
                 }
                 .frame(width: 16)
                 Text("Güvenle temizlenebilenlerin tümü")
                 Spacer()
                 Text("\(items.count) öğe")
-                Text("Boyut").frame(width: 90, alignment: .trailing)
             }
             .font(.callout)
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .overlay(alignment: .bottom) { Divider() }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+
+            Divider().padding(.horizontal, 16)
 
             ResultTable(items: items)
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(ColorPalette.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .contentPanel()
     }
 
-    // MARK: - Temizle Butonu
-
-    private func cleanButton(result: ScanResult) -> some View {
-        Button(action: {
-            viewModel.categoryToClean = categoryType
-            viewModel.showCleanConfirm = true
-        }) {
-            let catSelectedSize = result.selectedSize
-            Text("Temizle (\(ByteFormatter.format(catSelectedSize)))…")
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning || result.selectedSize == 0)
-    }
-
-    // MARK: - Boş Durumlar
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 48))
-                .foregroundStyle(ColorPalette.color(for: categoryType))
-
-            Text(Strings.emptyCategory)
-                .font(.title3.weight(.medium))
-                .foregroundStyle(.primary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
-    }
-
-    private var needsScanState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-
-            Text("Önce tarama yapmanız gerekiyor")
-                .font(.title3.weight(.medium))
-                .foregroundStyle(.primary)
-
-            Button("Tara") {
-                viewModel.startScan()
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+    private func selectedCount(_ result: ScanResult) -> Int {
+        result.targets.filter { $0.isSelected && !$0.isManual && $0.size > 0 }.count
+            + result.scannedTargets.filter(\.isSelected).count
     }
 }

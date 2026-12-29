@@ -11,12 +11,17 @@ struct SystemJunkView: View {
     private var deletesPermanently: Bool { selected.contains { !$0.group.movesToTrash } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            content
-            if !selected.isEmpty { footer }
-        }
+        content
+            .navigationTitle("Sistem Artıkları")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { viewModel.startJunkScan() } label: {
+                        Label(viewModel.junkScanComplete ? "Yeniden Tara" : "Tara", systemImage: "arrow.clockwise")
+                    }
+                    .help(viewModel.junkScanComplete ? "Yeniden Tara" : "Tara")
+                    .disabled(viewModel.isScanningJunk || viewModel.showCleaningProgress)
+                }
+            }
         .confirmationDialog(
             "\(selected.count) öğe temizlensin mi?",
             isPresented: $confirmClean
@@ -31,162 +36,77 @@ struct SystemJunkView: View {
         }
     }
 
-    // MARK: Başlık
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Sistem Artıkları")
-                    .font(.title2.weight(.semibold))
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if !viewModel.isScanningJunk {
-                Button(viewModel.junkScanComplete ? "Yeniden Tara" : "Tara") {
-                    viewModel.startJunkScan()
-                }
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-    }
-
-    private var subtitle: String {
-        if viewModel.junkScanComplete, !viewModel.junkItems.isEmpty {
-            let total = viewModel.junkItems.reduce(0) { $0 + $1.size }
-            return "\(viewModel.junkItems.count) öğe • \(ByteFormatter.format(total))"
-        }
-        return "Silinmiş uygulamalardan kalanlar, eski kayıtlar ve kurulum dosyaları"
-    }
-
     // MARK: İçerik
 
     @ViewBuilder
     private var content: some View {
         if viewModel.isScanningJunk {
-            VStack(spacing: 12) {
-                ProgressView()
-                Text("Taranıyor…").foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            LoadingView(message: "Taranıyor…")
         } else if !viewModel.junkScanComplete {
-            placeholder(title: "Henüz taranmadı",
-                        message: "Tara'ya basarak artık dosyaları bul. Hiçbir şey sen onaylamadan silinmez.")
+            PlaceholderView(
+                icon: "archivebox", title: "Henüz taranmadı",
+                message: "Silinmiş uygulamalardan kalanları, eski kayıtları ve kurulum dosyalarını bul. Hiçbir şey sen onaylamadan silinmez."
+            ) {
+                Button("Tara") { viewModel.startJunkScan() }
+            }
         } else if viewModel.junkItems.isEmpty {
-            placeholder(title: "Artık dosya bulunamadı", message: "Sisteminde temizlenecek bir şey yok.")
+            PlaceholderView(
+                icon: "sparkles", title: "Artık dosya bulunamadı",
+                message: "Sisteminde temizlenecek bir şey yok."
+            )
         } else {
             list
         }
     }
 
-    private func placeholder(title: String, message: String) -> some View {
-        VStack(spacing: 6) {
-            Text(title).font(.headline)
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 340)
+    private var list: some View {
+        ScrollView {
+            LazyVStack(spacing: 24) {
+                ForEach(JunkGroup.allCases) { group in
+                    let items = viewModel.junkItems.filter { $0.group == group }.sorted { $0.size > $1.size }
+                    if !items.isEmpty { groupSection(group, items: items) }
+                }
+            }
+            .padding(GlassMetrics.pagePadding)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .floatingBar {
+            if !selected.isEmpty {
+                SelectionBar(count: selected.count, size: selectedSize) {
+                    Button("Temizle…") { confirmClean = true }
+                }
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: selected.count)
     }
 
-    private var list: some View {
-        List {
-            ForEach(JunkGroup.allCases) { group in
-                let items = viewModel.junkItems.filter { $0.group == group }.sorted { $0.size > $1.size }
-                if !items.isEmpty {
-                    Section {
-                        ForEach(items) { item in row(item) }
-                    } header: {
-                        groupHeader(group, items: items)
+    private func groupSection(_ group: JunkGroup, items: [JunkItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: group.title, subtitle: group.subtitle) {
+                Text(ByteFormatter.format(items.reduce(0) { $0 + $1.size }))
+                Button(items.allSatisfy(\.isSelected) ? "Seçimi Kaldır" : "Tümünü Seç") {
+                    viewModel.toggleJunkGroup(group)
+                }
+                .glassButton()
+                .controlSize(.small)
+            }
+
+            LazyVStack(spacing: 0) {
+                ForEach(items) { item in
+                    let reveal = group == .timeMachine ? nil : item.path
+                    ItemRow(
+                        title: item.name, detail: item.detail, size: item.size, isSelected: item.isSelected,
+                        revealURL: reveal, toggle: { viewModel.toggleJunk(item.id) }
+                    ) {
+                        if let reveal {
+                            AppIconView(path: reveal, size: 26)
+                        } else {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
-        }
-        .listStyle(.inset)
-    }
-
-    private func groupHeader(_ group: JunkGroup, items: [JunkItem]) -> some View {
-        let allSelected = items.allSatisfy(\.isSelected)
-        let total = items.reduce(0) { $0 + $1.size }
-        return HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(group.title).font(.headline)
-                Text(group.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textCase(nil)
-            }
-            Spacer()
-            Text(ByteFormatter.format(total))
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
-            Button(allSelected ? "Seçimi Kaldır" : "Tümünü Seç") {
-                viewModel.toggleJunkGroup(group)
-            }
-            .buttonStyle(.link)
-            .font(.caption)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func row(_ item: JunkItem) -> some View {
-        HStack(spacing: 10) {
-            Toggle("", isOn: Binding(
-                get: { item.isSelected },
-                set: { _ in viewModel.toggleJunk(item.id) }
-            ))
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(item.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            Text(item.formattedSize)
-                .font(.body.monospacedDigit())
-
-            if item.group != .timeMachine {
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([item.path])
-                } label: {
-                    Image(systemName: "magnifyingglass.circle")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Finder'da Göster")
-            }
-        }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
-        .onTapGesture { viewModel.toggleJunk(item.id) }
-    }
-
-    // MARK: Alt çubuk
-
-    private var footer: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack {
-                Text("\(selected.count) öğe seçili • \(ByteFormatter.format(selectedSize))")
-                    .font(.subheadline)
-                Spacer()
-                Button("Temizle") { confirmClean = true }
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
+            .padding(.vertical, 6)
+            .contentPanel()
         }
     }
 }

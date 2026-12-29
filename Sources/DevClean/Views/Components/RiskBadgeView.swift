@@ -61,6 +61,7 @@ enum CheckState { case on, off, mixed }
 struct NativeCheckbox: NSViewRepresentable {
     let state: CheckState
     var isEnabled = true
+    var label = ""
     let action: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -77,6 +78,7 @@ struct NativeCheckbox: NSViewRepresentable {
         context.coordinator.state = state.nsState
         button.state = state.nsState
         button.isEnabled = isEnabled
+        button.setAccessibilityLabel(label)
     }
 
     final class Coordinator: NSObject {
@@ -101,19 +103,19 @@ private extension CheckState {
     }
 }
 
-// MARK: - Kategori Simgesi (Sistem Ayarları tarzı renkli kare)
+// MARK: - Kategori Simgesi
+// Kategori renginde yarı saydam kare; simge de aynı renktedir, böylece açık ve koyu modda okunur.
 
 struct CategoryBadge: View {
     let type: CategoryType
-    var size: CGFloat = 26
+    var size: CGFloat = 28
 
     var body: some View {
         let color = ColorPalette.color(for: type)
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(color.gradient)
-            CategoryIcon(type: type, size: size * 0.58, color: .white)
-        }
-        .frame(width: size, height: size)
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        CategoryIcon(type: type, size: size * 0.56)
+            .frame(width: size, height: size)
+            .background(color.opacity(0.16), in: shape)
+            .overlay(shape.strokeBorder(color.opacity(0.22), lineWidth: 0.5))
     }
 }

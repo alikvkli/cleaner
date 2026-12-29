@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 
 // MARK: - Uygulama Temizliği
-// macOS yönergelerine göre: yerel kaynak listesi (seçim vurgusu sistemden), arama alanı,
-// gruplanmış öğe listesi, yerel onay kutuları ve onay penceresi isteyen "Kaldır…" düğmesi.
+// Solda yüzen cam uygulama listesi (seçim vurgusu sistemden), sağda kaldırılacak öğeler
+// ve onay penceresi isteyen "Kaldır…" düğmesini taşıyan yüzen çubuk.
 
 struct UninstallerView: View {
     var viewModel: DashboardViewModel
@@ -18,10 +18,22 @@ struct UninstallerView: View {
     var body: some View {
         HStack(spacing: 0) {
             appList
-                .frame(width: 280)
-            Divider()
+                .frame(width: 270)
+                .clipShape(RoundedRectangle(cornerRadius: GlassMetrics.cardRadius, style: .continuous))
+                .glassPanel()
+                .padding([.leading, .vertical], 14)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Uygulama Temizliği")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { viewModel.startAppsScan() } label: {
+                    Label("Yeniden Tara", systemImage: "arrow.clockwise")
+                }
+                .help("Uygulama listesini yenile")
+                .disabled(viewModel.isScanningApps || viewModel.showCleaningProgress)
+            }
         }
         .onAppear {
             if viewModel.installedApps.isEmpty { viewModel.startAppsScan() }
@@ -33,8 +45,7 @@ struct UninstallerView: View {
     private var appList: some View {
         VStack(spacing: 0) {
             NativeSearchField(text: $searchText, placeholder: "Ara")
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(12)
 
             if viewModel.isScanningApps {
                 ProgressView("Uygulamalar taranıyor…")
@@ -66,6 +77,7 @@ struct UninstallerView: View {
                     .tag(app)
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 .alternatingRowBackgrounds(.disabled)
                 .overlay {
                     if filteredApps.isEmpty { ContentUnavailableView.search(text: searchText) }
@@ -79,130 +91,88 @@ struct UninstallerView: View {
     @ViewBuilder
     private var detail: some View {
         if let app = viewModel.selectedAppForUninstall {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        header(app)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    header(app)
 
-                        if viewModel.isScanningAppJunk {
-                            ProgressView("İlişkili dosyalar aranıyor…")
-                                .controlSize(.small)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 40)
-                        } else {
-                            itemsSection
-                        }
+                    if viewModel.isScanningAppJunk {
+                        ProgressView("İlişkili dosyalar aranıyor…")
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 40)
+                    } else {
+                        itemsSection
                     }
-                    .padding(24)
                 }
+                .padding(14)
+            }
+            .floatingBar {
                 if !viewModel.isScanningAppJunk { bottomBar(app) }
             }
         } else {
-            ContentUnavailableView(
-                "Uygulama Seçin",
-                systemImage: "app.badge.checkmark",
-                description: Text("Kaldırmak istediğiniz uygulamayı listeden seçin. Uygulamayla birlikte destek dosyaları, önbellekleri ve tercihleri de bulunur.")
+            PlaceholderView(
+                icon: "app.badge.checkmark", title: "Uygulama seç",
+                message: "Kaldırmak istediğin uygulamayı listeden seç. Destek dosyaları, önbellekleri ve tercihleri de bulunur."
             )
         }
     }
 
     private func header(_ app: InstalledApp) -> some View {
-        HStack(spacing: 14) {
-            AppIconView(path: app.appPath, size: 64)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(app.name)
-                    .font(.title2.weight(.semibold))
-                Text("Sürüm \(app.version) · \(app.bundleId)")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+        GlassCard {
+            HStack(spacing: 14) {
+                AppIconView(path: app.appPath, size: 64)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(app.name)
+                        .font(.title2.weight(.semibold))
+                    Text("Sürüm \(app.version) · \(app.bundleId)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                Spacer(minLength: 12)
                 Button("Finder'da Göster") {
                     NSWorkspace.shared.activateFileViewerSelecting([app.appPath])
                 }
-                .buttonStyle(.link)
-                .font(.callout)
+                .panelButton()
             }
-            Spacer()
         }
     }
 
     private var itemsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Kaldırılacak Öğeler")
-                .font(.headline)
-                .padding(.horizontal, 4)
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Kaldırılacak Öğeler") {
+                Text("\(viewModel.appJunkItems.count) öğe")
+            }
 
             VStack(spacing: 0) {
-                ForEach(Array(viewModel.appJunkItems.enumerated()), id: \.element.id) { index, junk in
-                    if index > 0 { Divider().padding(.leading, 66) }
-                    junkRow(junk)
+                ForEach(viewModel.appJunkItems) { junk in
+                    ItemRow(
+                        title: junk.name, detail: abbreviated(junk.path.path),
+                        size: junk.size, isSelected: junk.isSelected,
+                        detailTruncation: .middle, tooltip: junk.path.path, revealURL: junk.path,
+                        toggle: { viewModel.toggleAppJunkSelection(junk.id) }
+                    ) {
+                        AppIconView(path: junk.path, size: 26)
+                    }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ColorPalette.separator, lineWidth: 0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.vertical, 6)
+            .contentPanel()
 
             Text("Uygulama paketi Çöp Kutusu'na taşınır. Diğer öğeler kalıcı olarak silinir; uygulama yeniden yüklenirse ayarları sıfırdan oluşturulur.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 8)
         }
-    }
-
-    private func junkRow(_ junk: AppJunkItem) -> some View {
-        HStack(spacing: 12) {
-            NativeCheckbox(state: junk.isSelected ? .on : .off) {
-                viewModel.toggleAppJunkSelection(junk.id)
-            }
-            .frame(width: 16)
-
-            Image(nsImage: NSWorkspace.shared.icon(forFile: junk.path.path))
-                .resizable()
-                .frame(width: 24, height: 24)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(junk.name)
-                Text(abbreviated(junk.path.path))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: 12)
-
-            Text(junk.formattedSize)
-                .monospacedDigit()
-                .foregroundStyle(junk.isSelected ? .primary : .secondary)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
-        .onTapGesture { viewModel.toggleAppJunkSelection(junk.id) }
-        .contextMenu {
-            Button("Finder'da Göster") { NSWorkspace.shared.activateFileViewerSelecting([junk.path]) }
-        }
-        .help(junk.path.path)
     }
 
     private func bottomBar(_ app: InstalledApp) -> some View {
         let selected = viewModel.appJunkItems.filter(\.isSelected)
         let total = selected.reduce(Int64(0)) { $0 + $1.size }
-        return VStack(spacing: 0) {
-            Divider()
-            HStack {
-                Text(selected.isEmpty ? "Hiçbir öğe seçilmedi"
-                     : "\(selected.count) öğe seçildi · \(ByteFormatter.format(total))")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Spacer()
-                Button("Kaldır…") { confirmRemoval = true }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(selected.isEmpty)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(.bar)
+        return SelectionBar(count: selected.count, size: total) {
+            Button("Kaldır…") { confirmRemoval = true }
+                .keyboardShortcut(.defaultAction)
+                .disabled(selected.isEmpty)
         }
         .confirmationDialog(
             "\(app.name) kaldırılsın mı?",
@@ -246,6 +216,7 @@ struct NativeSearchField: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = placeholder
+        field.controlSize = .large
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
         return field

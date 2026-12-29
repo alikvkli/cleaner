@@ -67,55 +67,47 @@ struct ResultTable: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(safe.enumerated()), id: \.element.id) { index, item in
-                ResultRow(item: item, striped: index % 2 == 1)
-            }
+            ForEach(safe) { ResultRow(item: $0) }
 
             if !review.isEmpty {
+                if !safe.isEmpty { Divider().padding(.horizontal, 16).padding(.vertical, 6) }
                 reviewHeader
                 if showReview {
-                    ForEach(Array(review.enumerated()), id: \.element.id) { index, item in
-                        ResultRow(item: item, striped: index % 2 == 1)
-                    }
+                    ForEach(review) { ResultRow(item: $0) }
                 }
             }
         }
+        .padding(.vertical, 6)
         // Kategoride yalnızca elle seçilecek öğeler varsa grup açık gelir
         .onAppear { if safe.isEmpty { showReview = true } }
     }
 
-    /// Liste içi bölüm başlığı (Finder / Sistem Ayarları tarzı açılır grup)
+    /// Liste içi açılır grup başlığı
     private var reviewHeader: some View {
         let total = review.reduce(Int64(0)) { $0 + $1.size }
         return Button {
-            withAnimation(.easeInOut(duration: 0.2)) { showReview.toggle() }
+            withAnimation(.snappy(duration: 0.25)) { showReview.toggle() }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(showReview ? 90 : 0))
-                    .frame(width: 12)
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 12) {
+                DisclosureChevron(isOpen: showReview)
+                    .frame(width: 16)
+                Image(systemName: "hand.raised.fill")
+                    .foregroundStyle(.orange)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Elle Gözden Geçirilecekler")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.body.weight(.medium))
                     Text("Uygulama verileri, kişisel veriler ve geri alınamayan öğeler. Hiçbiri otomatik seçilmez.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text("\(review.count) öğe")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(ByteFormatter.format(total))
+                Spacer(minLength: 12)
+                Text("\(review.count) öğe · \(ByteFormatter.format(total))")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 90, alignment: .trailing)
             }
-            .padding(.leading, 38)
-            .padding(.trailing, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .overlay(alignment: .top) { Divider() }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -124,59 +116,21 @@ struct ResultTable: View {
 
 struct ResultRow: View {
     let item: ResultItem
-    var striped = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            if item.isManual {
-                Button(action: item.toggle) {
-                    Image(systemName: "arrow.up.forward.app")
-                }
-                .buttonStyle(.borderless)
-                .help("İlgili ayarı aç")
-                .frame(width: 16)
-            } else {
-                NativeCheckbox(state: item.isSelected ? .on : .off, action: item.toggle)
-                    .frame(width: 16)
-            }
-
+        ItemRow(
+            title: item.title, detail: item.detail, size: item.size, isSelected: item.isSelected,
+            isManual: item.isManual, tooltip: item.path, toggle: item.toggle
+        ) {
             Image(systemName: item.icon)
                 .foregroundStyle(.secondary)
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(item.title)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if !item.isManual && item.risk == .medium { RiskBadgeView(level: item.risk) }
-                    if let note = item.note {
-                        Text(note)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(item.detail)
+        } notes: {
+            if !item.isManual && item.risk == .medium { RiskBadgeView(level: item.risk) }
+            if let note = item.note {
+                Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
             }
-
-            Spacer(minLength: 12)
-
-            Text(ByteFormatter.format(item.size))
-                .monospacedDigit()
-                .foregroundStyle(item.isSelected ? .primary : .secondary)
-                .frame(width: 90, alignment: .trailing)
         }
-        .font(.body)
-        .padding(.leading, 38)
-        .padding(.trailing, 14)
-        .padding(.vertical, 6)
-        .background(striped ? Color(nsColor: .alternatingContentBackgroundColors[1]) : Color.clear)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: item.toggle)
-        .help(item.path)
     }
 }

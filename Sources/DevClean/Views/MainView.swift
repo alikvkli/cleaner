@@ -18,29 +18,24 @@ struct MainView: View {
             )
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
         } detail: {
-            ZStack {
-                // Arka plan
-                ColorPalette.backgroundGradient
-                    .ignoresSafeArea()
-
-                // Ana içerik
-                Group {
-                    switch selectedSidebar {
-                    case .overview:
-                        DashboardView(viewModel: viewModel)
-                    case .largeFiles:
-                        LargeFilesView(viewModel: viewModel)
-                    case .systemJunk:
-                        SystemJunkView(viewModel: viewModel)
-                    case .uninstaller:
-                        UninstallerView(viewModel: viewModel)
-                    case .category(let type):
-                        CategoryDetailView(viewModel: viewModel, categoryType: type)
-                    case .history:
-                        HistoryView(viewModel: viewModel)
-                    }
+            Group {
+                switch selectedSidebar {
+                case .overview:
+                    DashboardView(viewModel: viewModel)
+                case .largeFiles:
+                    LargeFilesView(viewModel: viewModel)
+                case .systemJunk:
+                    SystemJunkView(viewModel: viewModel)
+                case .uninstaller:
+                    UninstallerView(viewModel: viewModel)
+                case .category(let type):
+                    CategoryDetailView(viewModel: viewModel, categoryType: type)
+                case .history:
+                    HistoryView(viewModel: viewModel)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { AmbientBackground() }
             .sheet(isPresented: $viewModel.showCleanConfirm) {
                 CleanConfirmSheet(viewModel: viewModel)
             }

@@ -6,93 +6,83 @@ struct SidebarView: View {
     @Binding var selected: SidebarItem
     var viewModel: DashboardViewModel
 
+    private var isBusy: Bool {
+        viewModel.appState == .scanning || viewModel.appState == .cleaning
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            List(selection: $selected) {
-                // Genel Bakış ve Araçlar
-                Section {
-                    Label(Strings.overview, systemImage: "chart.pie.fill")
-                        .tag(SidebarItem.overview)
+        List(selection: $selected) {
+            Section {
+                Label(Strings.overview, systemImage: "chart.pie")
+                    .tag(SidebarItem.overview)
+                Label("Büyük Dosyalar", systemImage: "doc.text.magnifyingglass")
+                    .tag(SidebarItem.largeFiles)
+                Label("Uygulama Temizliği", systemImage: "app.badge")
+                    .tag(SidebarItem.uninstaller)
+                Label("Sistem Artıkları", systemImage: "archivebox")
+                    .tag(SidebarItem.systemJunk)
+                Label("Geçmiş", systemImage: "clock.arrow.circlepath")
+                    .tag(SidebarItem.history)
+            }
 
-                    Label("Büyük Dosya Yönetimi", systemImage: "doc.text.magnifyingglass")
-                        .tag(SidebarItem.largeFiles)
-
-                    Label("Uygulama Temizliği", systemImage: "app.badge")
-                        .tag(SidebarItem.uninstaller)
-
-                    Label("Sistem Artıkları", systemImage: "archivebox")
-                        .tag(SidebarItem.systemJunk)
-
-                    Label("Geçmiş", systemImage: "clock.arrow.circlepath")
-                        .tag(SidebarItem.history)
-                }
-
-                // Kategoriler
-                Section(Strings.categories) {
-                    ForEach(CategoryType.allCases) { type in
-                        let isSelected = selected == .category(type)
-                        HStack {
-                            Label {
-                                Text(type.displayName)
-                                    .lineLimit(1)
-                                    .foregroundStyle(isSelected ? .white : .primary)
-                            } icon: {
-                                CategoryIcon(type: type, size: 15, color: isSelected ? .white : nil)
-                            }
-
-                            Spacer()
-
-                            // Boyut badge'i
-                            if let result = viewModel.result(for: type), result.totalSize > 0 {
-                                Text(ByteFormatter.formatShort(result.totalSize))
-                                    .font(.caption2)
-                                    .fontWeight(.medium)
-                                    .monospacedDigit()
-                                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.secondary)
-                            }
-                        }
-                        .tag(SidebarItem.category(type))
+            Section(Strings.categories) {
+                ForEach(CategoryType.allCases) { type in
+                    Label {
+                        Text(type.displayName).lineLimit(1)
+                    } icon: {
+                        SidebarCategoryIcon(type: type)
                     }
+                    .badge(sizeBadge(for: type))
+                    .tag(SidebarItem.category(type))
                 }
             }
-            .listStyle(.sidebar)
-
-            Divider()
-
-            // Sidebar Alt Butonları
-            VStack(spacing: 8) {
-                // Tara Butonu
-                Button(action: {
-                    withAnimation(.spring(duration: 0.4)) {
-                        viewModel.startScan()
-                    }
-                }) {
-                    Label(Strings.scanButton, systemImage: "magnifyingglass")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.bordered)
-                .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning)
-
-                // Temizle Butonu
-                if viewModel.hasResults {
-                    Button(action: {
-                        viewModel.categoryToClean = nil
-                        viewModel.showCleanConfirm = true
-                    }) {
-                        let totalSizeStr = ByteFormatter.format(viewModel.totalSelectedSize)
-                        Label("Temizle (\(totalSizeStr))", systemImage: "trash.fill")
-                            .font(.body.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(viewModel.appState == .scanning || viewModel.appState == .cleaning || viewModel.totalSelectedSize == 0)
-                }
-            }
-            .padding(12)
         }
-        .navigationTitle(Strings.appName)
+        .listStyle(.sidebar)
+        .floatingBar { actions }
+    }
+
+    private func sizeBadge(for type: CategoryType) -> Text? {
+        guard let size = viewModel.result(for: type)?.totalSize, size > 0 else { return nil }
+        return Text(ByteFormatter.formatShort(size)).monospacedDigit()
+    }
+
+    // MARK: Alt düğmeler (kenar çubuğu zaten cam olduğundan düz kapsül)
+
+    private var actions: some View {
+        VStack(spacing: 8) {
+            Button {
+                withAnimation(.spring(duration: 0.4)) { viewModel.startScan() }
+            } label: {
+                Label(Strings.scanButton, systemImage: "magnifyingglass")
+                    .frame(maxWidth: .infinity)
+            }
+            .panelButton(prominent: !viewModel.hasResults)
+            .disabled(isBusy)
+
+            if viewModel.hasResults {
+                Button {
+                    viewModel.categoryToClean = nil
+                    viewModel.showCleanConfirm = true
+                } label: {
+                    Label("Temizle (\(ByteFormatter.format(viewModel.totalSelectedSize)))", systemImage: "trash")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity)
+                }
+                .panelButton(prominent: true)
+                .disabled(isBusy || viewModel.totalSelectedSize == 0)
+            }
+        }
+        .controlSize(.large)
+        .padding(12)
+    }
+}
+
+/// Seçili satırda sistem vurgusunun üstünde okunabilmesi için marka rengini bırakır
+private struct SidebarCategoryIcon: View {
+    let type: CategoryType
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        CategoryIcon(type: type, size: 15, color: prominence == .increased ? .white : nil)
     }
 }

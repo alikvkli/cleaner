@@ -1,33 +1,18 @@
 import SwiftUI
 
-// MARK: - Glass Kart Bileşeni
+// MARK: - Cam Kart
+// Özet bilgisi taşıyan widget yüzeyi. Uzun listeler için `contentPanel` kullanılır.
 
 struct GlassCard<Content: View>: View {
-    let content: Content
-    var cornerRadius: CGFloat = 16
+    var cornerRadius: CGFloat = GlassMetrics.cardRadius
     var padding: CGFloat = 16
-
-    init(
-        cornerRadius: CGFloat = 16,
-        padding: CGFloat = 16,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.content = content()
-        self.cornerRadius = cornerRadius
-        self.padding = padding
-    }
+    var tint: Color? = nil
+    @ViewBuilder let content: Content
 
     var body: some View {
         content
             .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(ColorPalette.cardBackground)
-                    .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassPanel(cornerRadius: cornerRadius, tint: tint)
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - Tüm Sonuçlar
-// Gruplanmış liste (Sistem Ayarları / Finder tarzı): kategori satırı açılınca öğeleri listelenir.
+// Her kategori ayrı bir paneldir; satırına tıklanınca öğeleri aynı panelin içinde açılır.
 
 struct AllResultsView: View {
     var viewModel: DashboardViewModel
@@ -16,30 +16,18 @@ struct AllResultsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Tarama Sonuçları")
-                    .font(.headline)
-                Spacer()
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Tarama Sonuçları") {
                 Button(allExpanded ? "Tümünü Daralt" : "Tümünü Genişlet") {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.snappy(duration: 0.25)) {
                         expanded = allExpanded ? [] : Set(results.map(\.categoryType))
                     }
                 }
-                .buttonStyle(.link)
-                .font(.callout)
+                .glassButton()
             }
-            .padding(.horizontal, 4)
 
-            VStack(spacing: 0) {
-                ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
-                    if index > 0 { Divider().padding(.leading, 82) }
-                    categoryBlock(result)
-                }
-            }
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ColorPalette.cardBackground))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            // Her kategori kendi panelinde durur
+            ForEach(results) { categoryBlock($0) }
         }
     }
 
@@ -53,18 +41,16 @@ struct AllResultsView: View {
         let selectedCount = items.filter(\.isSelected).count
 
         return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .frame(width: 12)
+            HStack(spacing: 12) {
+                DisclosureChevron(isOpen: isOpen)
 
-                NativeCheckbox(state: selectionState(result), isEnabled: reviewCount < items.count) { viewModel.toggleAll(in: type) }
+                NativeCheckbox(
+                    state: selectionState(result), isEnabled: reviewCount < items.count, label: type.displayName
+                ) { viewModel.toggleAll(in: type) }
                     .frame(width: 16)
                     .help("Güvenle temizlenebilen öğelerin tümünü seç")
 
-                CategoryBadge(type: type, size: 28)
+                CategoryBadge(type: type, size: 34)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(type.displayName)
@@ -85,21 +71,21 @@ struct AllResultsView: View {
                 }
                 .frame(minWidth: 90, alignment: .trailing)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
             .onTapGesture {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.snappy(duration: 0.25)) {
                     if isOpen { expanded.remove(type) } else { expanded.insert(type) }
                 }
             }
 
             if isOpen {
-                Divider()
+                Divider().padding(.horizontal, 16)
                 ResultTable(items: items)
-                    .background(Color(nsColor: .textBackgroundColor).opacity(0.5))
             }
         }
+        .contentPanel()
     }
 
     // MARK: Yardımcılar

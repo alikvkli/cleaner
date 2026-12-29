@@ -4,7 +4,7 @@ import SwiftUI
 
 struct AnimatedCounter: View {
     let value: Int64
-    var font: Font = .system(size: 32, weight: .bold)
+    var font: Font = .system(size: 38, weight: .bold, design: .rounded).monospacedDigit()
     var color: Color = .primary
 
     @State private var displayedValue: Int64 = 0
