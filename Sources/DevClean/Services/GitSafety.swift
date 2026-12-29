@@ -81,6 +81,8 @@ enum GitSafety {
     // MARK: Silmeden önce
 
     static func isToolFolder(_ path: String, home: String) -> Bool {
+        // Aynı klasör iki yazımla gelebilir (/var ve /private/var, bağlantı olan ev klasörü)
+        let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path, home = URL(fileURLWithPath: home).resolvingSymlinksInPath().path
         guard path.hasPrefix(home + "/"), let first = path.dropFirst(home.count + 1).split(separator: "/").first else { return false }
         return first == "Library" || first.hasPrefix(".")
     }
