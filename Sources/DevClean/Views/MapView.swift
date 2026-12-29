@@ -92,53 +92,18 @@ struct MapView: View {
     // MARK: - Tuval
 
     private func canvas(_ folder: DiskNode) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            breadcrumb
-            BubbleMap(
-                bubbles: bubbles(folder),
-                focus: Binding(get: { nil }, set: { tapped in
-                    guard let node = folder.children.first(where: { $0.path == tapped }) else { return }
-                    if node.canEnter { withAnimation(.snappy(duration: 0.35)) { map.open(node) } } else { toggle(node) }
-                }),
-                toggle: { id in folder.children.first { $0.path == id }.map(toggle) },
-                toggleTitle: "Seç veya Bırak"
-            )
-            .id(folder.path)
-            .transition(.scale.combined(with: .opacity))
-            .padding(16)
-        }
-    }
-
-    private var breadcrumb: some View {
-        let trail = map.trail
-        return HStack(spacing: 6) {
-            if trail.count > 1 {
-                Button { withAnimation(.snappy(duration: 0.35)) { map.goUp() } } label: {
-                    Label("Üst Klasör", systemImage: "chevron.left")
-                }
-                .labelStyle(.iconOnly)
-                .keyboardShortcut(.cancelAction)
-                .help("Üst klasöre çık (Esc)")
-            }
-            // Derin yollarda yalnızca son basamaklar gösterilir
-            ForEach(Array(trail.suffix(4))) { node in
-                Button(node.name) { withAnimation(.snappy(duration: 0.35)) { map.open(node) } }
-                    .foregroundStyle(node.path == map.current?.path ? .primary : .secondary)
-                    .lineLimit(1)
-                if node.path != trail.last?.path {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .buttonStyle(.borderless)
-        .font(.title3.weight(.medium))
-        .frame(height: 30)
-        .padding(.horizontal, 24)
-        .padding(.top, 8)
+        BubbleMap(
+            bubbles: bubbles(folder),
+            focus: Binding(get: { nil }, set: { tapped in
+                guard let node = folder.children.first(where: { $0.path == tapped }) else { return }
+                if node.canEnter { withAnimation(.snappy(duration: 0.35)) { map.open(node) } } else { toggle(node) }
+            }),
+            toggle: { id in folder.children.first { $0.path == id }.map(toggle) },
+            toggleTitle: "Seç veya Bırak"
+        )
+        .id(folder.path)
+        .transition(.scale.combined(with: .opacity))
+        .padding(16)
     }
 
     private func bubbles(_ folder: DiskNode) -> [Bubble<String>] {
@@ -174,12 +139,25 @@ struct MapView: View {
 
     private func panel(_ folder: DiskNode) -> some View {
         let selection = map.selection
+        let selected = selection.items.isEmpty ? nil
+            : "\(selection.items.count) öğe seçili · \(ByteFormatter.format(selection.size))"
         return PanelScaffold {
-            PanelTotal(
-                caption: folder.name, value: ByteFormatter.format(folder.size),
-                note: selection.items.isEmpty ? "İçine girmek için bir baloncuğa dokun."
-                    : "\(selection.items.count) öğe seçili · \(ByteFormatter.format(selection.size))"
-            )
+            if let parent = map.trail.dropLast().last {
+                PanelTitle(
+                    title: folder.name, subtitle: ByteFormatter.format(folder.size) + (selected.map { "\n" + $0 } ?? ""),
+                    backTitle: parent.name, back: { withAnimation(.snappy(duration: 0.35)) { map.goUp() } }
+                ) {
+                    Image(systemName: icon(folder))
+                        .font(.system(size: 34))
+                        .foregroundStyle(ColorPalette.idle)
+                        .accessibilityHidden(true)
+                }
+            } else {
+                PanelTotal(
+                    caption: folder.name, value: ByteFormatter.format(folder.size),
+                    note: selected ?? "İçine girmek için bir baloncuğa dokun."
+                )
+            }
         } content: {
             DiskAccessNotice(viewModel: viewModel)
             ForEach(folder.children) { row($0) }

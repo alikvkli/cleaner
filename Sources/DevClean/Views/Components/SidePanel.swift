@@ -77,12 +77,14 @@ struct PanelTotal: View {
 struct PanelTitle<Icon: View>: View {
     let title: String
     let subtitle: String
+    /// Geri dönülecek yerin adı
+    var backTitle = "Özet"
     let back: () -> Void
     @ViewBuilder let icon: Icon
 
     var body: some View {
         Button(action: back) {
-            Label("Özet", systemImage: "chevron.left")
+            Label(backTitle, systemImage: "chevron.left").lineLimit(1)
         }
         .buttonStyle(.borderless)
         .keyboardShortcut(.cancelAction)
