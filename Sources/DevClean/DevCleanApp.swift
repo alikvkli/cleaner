@@ -32,23 +32,41 @@ enum Main {
 }
 
 struct DevCleanApp: App {
-    @State private var tab: AppTab = .clean
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        WindowGroup {
-            MainView(tab: $tab)
+        // Bindable: menü çubuğundan ve menülerden değişen durum sahnelere yansır
+        @Bindable var menuBar = delegate.menuBar
+
+        WindowGroup(id: "main") {
+            MainView(viewModel: delegate.viewModel)
                 .frame(minWidth: 960, minHeight: 640)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1220, height: 780)
         .commands {
+            // Tek pencere: iki pencere aynı seçimi paylaşırdı
+            CommandGroup(replacing: .newItem) {
+                Button("DevClean Penceresi") { menuBar.showMainWindow() }
+                    .keyboardShortcut("n")
+            }
+            CommandGroup(after: .toolbar) {
+                Toggle("Menü Çubuğunda Göster", isOn: $menuBar.isShown)
+            }
             // ⌘1–⌘5 ile sekmeler arasında geçiş
             CommandMenu("Git") {
                 ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, item in
-                    Button(item.rawValue) { tab = item }
+                    Button(item.rawValue) { delegate.viewModel.tab = item }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
                 }
             }
         }
+
+        MenuBarExtra(isInserted: $menuBar.isShown) {
+            MenuBarView(menuBar: menuBar)
+        } label: {
+            MenuBarLabel(menuBar: menuBar)
+        }
+        .menuBarExtraStyle(.window)
     }
 }

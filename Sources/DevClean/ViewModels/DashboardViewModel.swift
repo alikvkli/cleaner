@@ -7,6 +7,7 @@ import SwiftUI
 final class DashboardViewModel {
 
     // MARK: - State
+    var tab: AppTab = .clean
     var appState: AppState = .idle
     var scanResults: [ScanResult] = []
     var selectedCategory: CategoryType? = nil
@@ -181,6 +182,24 @@ final class DashboardViewModel {
             self.scanResults = results
             self.appState = .scanned
         }
+    }
+
+    /// Disk uyarısı için güvenle açılabilecek alan. Sonuç yoksa arayüzü değiştirmeden tarar.
+    /// Tam Disk Erişimi yoksa taramaz: arka planda beklenmedik izin pencereleri açılmasın.
+    func reclaimableInBackground() async -> Int64 {
+        guard scanResults.isEmpty else { return CleanPlan(results: scanResults).safeSize }
+        guard FileSizeService.hasFullDiskAccess() else { return 0 }
+        let results = await ScannerService().scanAll(categories: CategoryRegistry.allCategories) { _ in }
+        let docker = await DockerService.status()
+        // Bu arada kullanıcı kendisi tarama başlattıysa onunki geçerlidir
+        if appState == .idle, scanResults.isEmpty, !results.isEmpty {
+            dockerStatus = docker
+            // Tarama sırasında korunan öğeler eski listeyle gelmiş olabilir
+            scanResults = results
+            applyProtection()
+            appState = .scanned
+        }
+        return CleanPlan(results: results).safeSize
     }
 
     func cancelScan() {
@@ -363,6 +382,10 @@ final class DashboardViewModel {
     func protect(_ item: ProtectedItem) {
         protection.add(item)
         protection.save()
+        applyProtection()
+    }
+
+    private func applyProtection() {
         for i in scanResults.indices {
             scanResults[i].targets.removeAll { protection.blocks($0) }
             scanResults[i].scannedTargets.removeAll { protection.blocks($0) }

@@ -161,6 +161,8 @@ struct CleanPlan {
     private(set) var permanent: [Row] = []
     private(set) var needsPassword = false
 
+    /// Kendiliğinden yeniden oluşan seçili öğeler; menü çubuğu yalnızca bunu vaat eder
+    var safeSize: Int64 { regenerates.reduce(0) { $0 + $1.size } }
     var rowCount: Int { regenerates.count + trash.count + permanent.count }
 
     init(results: [ScanResult]) {

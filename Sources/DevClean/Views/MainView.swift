@@ -16,13 +16,12 @@ enum AppTab: String, CaseIterable, Identifiable {
 // Kenar çubuğu yok: üstte sekmeler, solda tuval, sağda panel.
 
 struct MainView: View {
-    @Binding var tab: AppTab
-    @State private var viewModel = DashboardViewModel()
+    @Bindable var viewModel: DashboardViewModel
     @State private var showStatus = false
 
     var body: some View {
         Group {
-            switch tab {
+            switch viewModel.tab {
             case .clean: CleanView(viewModel: viewModel)
             case .apps: AppsView(viewModel: viewModel)
             case .files: FilesView(viewModel: viewModel)
@@ -34,7 +33,7 @@ struct MainView: View {
         .background { CanvasBackground() }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("Bölüm", selection: $tab) {
+                Picker("Bölüm", selection: $viewModel.tab) {
                     ForEach(AppTab.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -80,7 +79,7 @@ struct MainView: View {
 
     private var canRescan: Bool {
         guard !viewModel.showCleaningProgress else { return false }
-        switch tab {
+        switch viewModel.tab {
         case .clean: return !viewModel.isBusy
         case .apps: return !viewModel.isScanningApps
         case .files: return !viewModel.isScanningLargeFiles
@@ -90,7 +89,7 @@ struct MainView: View {
     }
 
     private func rescan() {
-        switch tab {
+        switch viewModel.tab {
         case .clean: viewModel.startScan()
         case .apps: viewModel.startAppsScan()
         case .files: viewModel.startLargeFilesScan()
